@@ -3,6 +3,33 @@ $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 if(!$Binary){$Binary=Join-Path $root 'bin\BossArchive.dll'}
 $assembly=[Reflection.Assembly]::LoadFrom($binary)
+$metadata=$assembly.GetType('BossArchive.ModHelperData',$true)
+$source=Get-Content -Raw -LiteralPath (Join-Path $root 'ModHelperData.cs')
+$required=@{
+    Name='Boss Archive'
+    RepoOwner='sommerzz'
+    RepoName='BTD6-BossArchive'
+    Branch='main'
+    DllName='BossArchive.dll'
+    Author='sommerzz'
+    Description=$null
+    Version=$null
+    WorksOnVersion=$null
+}
+foreach($key in $required.Keys){
+    $value=$metadata.GetField($key).GetRawConstantValue()
+    $match=[regex]::Match($source,('\b'+$key+'\s*=\s*"([^"\r\n]+)";[ \t]*[\r\n]'))
+    if(!$value -or !$match.Success -or $value -cne $match.Groups[1].Value -or
+       ($required[$key] -and $value -cne $required[$key])){
+        throw "Invalid Mod Helper metadata for $key"
+    }
+}
+$version=$metadata.GetField('Version').GetRawConstantValue()
+$gameVersion=$metadata.GetField('WorksOnVersion').GetRawConstantValue()
+if($version -notmatch '^\d+\.\d+\.\d+$' -or $gameVersion -notmatch '^\d+\.\d+(\.\d+)?$'){
+    throw 'Invalid release or game version'
+}
+"Verified Mod Helper metadata for Boss Archive $version on BTD6 $gameVersion"
 $catalog=$assembly.GetType('BossArchive.Catalog',$true)
 $catalog.GetField('FileName').SetValue($null,(Join-Path $root 'bin\test-cache.json'))
 $events=$catalog.GetMethod('Load').Invoke($null,$null)

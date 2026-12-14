@@ -4,14 +4,16 @@ Replay past Bloons TD 6 boss events as local Boss Challenges on Windows. Browse 
 
 **[Download BossArchive.dll from the latest release](https://github.com/sommerzz/BTD6-BossArchive/releases/latest)**
 
-> This guide covers the 1.1.3 test build. For the public 1.0.1 release, see the [1.0.1 player guide](https://github.com/sommerzz/BTD6-BossArchive/blob/11147cf/README.md).
+## Installation and updates
 
-## Installation
+This release was built for Bloons TD 6 **58.2** on Windows with MelonLoader 0.7.2 and BTD6 Mod Helper 3.6.15. Install MelonLoader and Mod Helper first.
 
-1. Install MelonLoader and BTD6 Mod Helper. This build uses MelonLoader 0.7.2 and Mod Helper 3.6.15.
-2. Under **Assets** on the release page, download `BossArchive.dll`.
-3. Place it in `BloonsTD6/Mods` alongside `Btd6ModHelper.dll`. Replace any older copy of `BossArchive.dll`.
-4. Restart the game. Open **Events → Boss Challenge → Boss Archive**. Look for the button near the top of the screen, just left of center.
+- **Mod Browser** — Search for **Boss Archive** by **sommerzz** and choose the install option. The listing may take time to appear. If you cannot find it, check the [Mod Browser visibility settings](https://github.com/gurrenm3/BTD-Mod-Helper/blob/master/Wiki/Appearing-in-the-Mod-Browser.md) or use the manual download.
+- **Manual download** — Download `BossArchive.dll` from **Assets** on the [latest release](https://github.com/sommerzz/BTD6-BossArchive/releases/latest). Place it in `BloonsTD6/Mods` alongside `Btd6ModHelper.dll`, replacing any older copy.
+
+Restart the game and open **Events → Boss Challenge → Boss Archive**. Look for the button near the top of the screen, just left of center.
+
+**Upgrading from 1.0.1 or an earlier test build?** Install 1.1.4 or later once using either method above. From 1.1.4 onward, Mod Helper can check GitHub for new releases and offer updates in the Mods menu. Review the release notes before accepting. [Catalog updates](#catalog-updates) fetch new events separately.
 
 ## Play an archived event
 

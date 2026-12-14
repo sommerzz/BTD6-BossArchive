@@ -13,8 +13,9 @@ using Il2CppAssets.Scripts.Unity.UI_New.Coop;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.Menu;
+using ModInfo = BossArchive.ModHelperData;
 
-[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.1.3","Local Mods")]
+[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),ModInfo.Name,ModInfo.Version,ModInfo.Author)]
 [assembly: MelonGame("Ninja Kiwi","BloonsTD6")]
 [assembly: MelonAdditionalDependencies("BloonsTD6 Mod Helper")]
 
