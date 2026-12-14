@@ -1,48 +1,80 @@
 # Boss Archive
 
-MelonLoader-mod for Bloons TD 6 på Windows. Bygget mot spillet som er installert på denne maskinen, med MelonLoader 0.7.2 og BTD6 Mod Helper 3.6.15.
+Replay past Bloons TD 6 boss events as local Boss Challenges on Windows. Browse **286 bundled events** by year and boss, compare Normal and Elite rules, and play solo or with friends in private co-op.
 
-## Slik spiller du
+**[Download BossArchive.dll from the latest release](https://github.com/sommerzz/BTD6-BossArchive/releases/latest)**
 
-1. Legg BossArchive.dll i BloonsTD6/Mods sammen med Btd6ModHelper.dll og start spillet på nytt.
-2. Gå til **Events → Boss Challenge → Boss Archive**. Knappen ligger øverst til venstre for midten av skjermen.
-3. Velg en kategori. Knappene for år og boss blar gjennom filtrene. Bruk musehjulet eller pilene for å bytte side.
-4. Trykk på raden for å se reglene eller **Select** for å velge med én gang. Du kommer tilbake til den vanlige Boss Challenge-skjermen.
-5. Velg Normal eller Elite og start et nytt forsøk. Spillets vanlige lagringsplasser og spørsmål om overskriving gjelder fortsatt. «Clear selection» tømmer arkivvalget.
+## Installation
 
-### Hvilke regler følger med?
+1. Install MelonLoader and BTD6 Mod Helper. This build uses MelonLoader 0.7.2 and Mod Helper 3.6.15.
+2. Under **Assets** on the release page, download `BossArchive.dll`.
+3. Place it in `BloonsTD6/Mods` alongside `Btd6ModHelper.dll`. Replace any older copy of `BossArchive.dll`.
+4. Restart the game. Open **Events → Boss Challenge → Boss Archive**. Look for the button near the top of the screen, just left of center.
 
-| Fane | Antall ved bygging | Grunnlag |
+## Play an archived event
+
+1. Pick a tab. Start with **Event rules** for events with archived data for both difficulties.
+2. Use the year and boss filters to narrow the list. Scroll with the mouse wheel or use the arrows to change pages.
+3. Click an event row to compare rules, then choose **Open Boss Challenge**. To skip the preview, click **Select** on the row.
+4. On the Boss Challenge screen, choose **Normal** or **Elite** and start a new game. The usual save slots and overwrite prompts apply.
+
+To return to a regular Boss Challenge, reopen the archive and choose **Clear selection**.
+
+Replays use the current game's balance, heroes, and boss mechanics. They do not count toward historical leaderboards or award past event prizes.
+
+### Private co-op
+
+Everyone needs the same mod version. Before hosting or joining a private room through **Co-op**, each player must select the same archived event and difficulty. The lobby does not sync these selections. Keep the map and boss unchanged in the lobby.
+
+The catalog has passed automated checks. Gameplay and private co-op still need in-game testing.
+
+## Which rules are included?
+
+| Tab | Bundled events | What to expect |
 | --- | ---: | --- |
-| Event rules | 19 | Første fane. BTD6 Open Data har egne metadata for både Normal og Elite. |
-| Recreated | 232 | Rekonstruksjoner fra Bloons Wiki. Tårn, oppgraderinger, økonomi og modifikatorer der dataene finnes. Spesialrunder og enkelte regler kan avvike. |
-| Map only | 35 | Boss og kart med vanlige Boss Challenge-regler. Ingen ukespesifikke modifikatorer. |
+| **Event rules** | 19 | BTD6 Open Data provides separate event metadata for Normal and Elite. |
+| **Recreated** | 232 | Bloons Wiki records cover tower limits, upgrade restrictions, economy, and modifiers where available. Some rules and custom rounds may differ. |
+| **Map only** | 35 | Play the original boss and map with standard Boss Challenge rules. Weekly modifiers are unavailable. |
 
-Arkivet bruker lokal tid og summerer antall registrerte poengsummer for Normal og Elite. Manglende tall markeres som ukjente. Spillet bruker dagens balanse, helter og bossmekanikk. Modden oppretter lokale Boss Challenges. Tidligere rangeringer og ukepremier kan ikke hentes gjennom arkivet.
+Dates and times use your local time zone. Entry counts combine recorded scores for Normal and Elite. The archive marks missing counts as unavailable.
 
-Fra versjon 1.0.1 tolkes 0 i wikiens oppgraderingsgrenser som en sti uten egen grense. For eksempel gir 0-2-0 på Banana Farm i Resort-eventet 4. januar 2025 grensene 5-2-5. De vanlige reglene for kombinasjon av oppgraderinger gjelder fortsatt. Tårn med et maksimalt antall beholder også denne grensen.
+### Historical details
 
-For sju eldre eventer har wikien egne rundesett i lenker eller verktøytips. Modden ser etter dem i spillet. Hvis chimpsbloonarius mangler, forsøker den chimpsboss. Hvis et rundesett ikke kan lastes, beholdes vanlige Boss Challenge-runder og MelonLoader logger en advarsel. Dreadbloon 20. mai og Bloonarius 27. mai 2023 har tomt poengfelt på wikien og vises med ukjent poengtype.
+- **Upgrade limits.** A zero in a wiki upgrade limit leaves that path unrestricted. For example, the Banana Farm limit of `0-2-0` on Resort on January 4, 2025 translates to path caps of `5-2-5`. Normal crosspath rules and tower count limits still apply.
+- **Special rounds.** Seven older events reference round sets in wiki links or tooltips. The mod looks for these sets in your game and tries `chimpsboss` if `chimpsbloonarius` is missing. If a set is unavailable, the game keeps standard Boss Challenge rounds and MelonLoader logs a warning.
+- **Missing scoring data.** The wiki lists no scoring method for Dreadbloon on May 20, 2023 or Bloonarius on May 27, 2023. Both show **Unknown**.
 
-For privat co-op må alle ha samme modversjon og velge samme oppføring og vanskelighetsgrad før de oppretter eller blir med i et rom via **Co-op**. Den vanlige lobbyen synkroniserer ikke arkivvalget. Unngå å endre kart eller boss i lobbyen. Privat co-op og skjermbildene er ikke verifisert i et spill i gang.
+## Catalog updates
 
-## Data
+The DLL includes a compressed catalog. The first time you open the boss menu in a session, the mod checks BTD6 Open Data for completed events. Use **Refresh** to check manually. The mod saves downloaded entries in `BloonsTD6/UserData/BossArchive.json` and loads them on startup.
 
-- [BTD6 Open Data](https://btd6data.com/bosses) leverer historikken og lagrede metadata fra Ninja Kiwi. [Diamondback #9](https://btd6data.com/boss/Diamondback9_mx9p70l0) brukes som kontroll.
-- De eldre datoene og kartene kommer fra nettstedets historikktabell. [Bloons Wiki](https://www.bloonswiki.com/Event_history:Boss_Bloon_Event) er tilleggskilde for 2021–2025. Årssidene er lest som tabeller og omgjort til spillverdier. Phayze #28 manglet kart og er koblet til Streambed etter [denne ukeguiden](https://www.youtube.com/watch?v=JTsALD9Egkk).
-- Arkivet er komprimert i DLL-en. Modden sjekker etter avsluttede events første gang bossmenyen vises. Sett AutoRefresh til false under [BossArchive] i UserData/MelonPreferences.cfg for bare å bruke manuell oppdatering. Nye oppføringer lagres i UserData/BossArchive.json. Nettstedets datagrensesnitt kan endre seg.
-- Modden henter grafikk fra det installerte spillet via Mod Helper. Ingen spillgrafikk følger med.
+For manual updates only, set `AutoRefresh = false` under `[BossArchive]` in `BloonsTD6/UserData/MelonPreferences.cfg`.
 
-## Bygg og verifisering
+## Data sources
 
-Kjør fra repoets rot i PowerShell 7. Byggeskriptet har parametrene Game, Compiler og Runtime hvis du bruker andre stier. Standardoppsettet bruker Roslyn fra Visual Studio 2022 Build Tools og .NET 6.0.36.
+- [BTD6 Open Data](https://btd6data.com/bosses) supplies historical dates, maps, and archived Ninja Kiwi metadata. The tests use [Diamondback #9](https://btd6data.com/boss/Diamondback9_mx9p70l0) as a reference event.
+- [Bloons Wiki](https://www.bloonswiki.com/Event_history:Boss_Bloon_Event) supplements the archive for 2021–2025. The catalog generator converts the yearly tables into game settings. The missing map for Phayze #28 was identified as Streambed using [this event guide](https://www.youtube.com/watch?v=JTsALD9Egkk).
+- Mod Helper loads artwork from your installed game. The DLL contains no game artwork.
+
+## Build and verify
+
+From the repository root, run these commands in PowerShell 7 on Windows with the game and mod dependencies installed.
 
 ```powershell
 .\build.ps1
 .\tools\verify.ps1
-.\tools\verify.ps1 -Online
 ```
 
-Resultatet ligger i bin/BossArchive.dll. Testene leser dataene fra DLL-en og sjekker innhold, sortering, kategorier, tårngrenser, spesialrunder og forskjeller mellom Normal og Elite. Bruk `-Binary` med en absolutt filsti for å teste en installert kopi. Online-testen henter et manglende event og sjekker at mellomlageret kan leses på nytt.
+The build writes `bin/BossArchive.dll`. The default paths assume the Steam installation, Roslyn from Visual Studio 2022 Build Tools, and .NET 6.0.36. Use `-Game`, `-Compiler`, and `-Runtime` to override the game directory, compiler executable, and runtime directory.
 
-For å hente grunnlagsfilene på nytt med Node.js 22 eller nyere, kjør `node tools/catalog.mjs .cache --download`. Ta vare på archive.json før en fremtidig regenerering, siden kildene viser et begrenset tidsrom. Nyere eventer som allerede er lagret på maskinen, hentes fra mellomlageret ved oppstart.
+The offline checks read the embedded catalog and verify sorting, categories, tower caps, special rounds, and differences between Normal and Elite. Pass `-Binary` with an absolute DLL path to check an installed copy.
+
+Run `.\tools\verify.ps1 -Online` to test online updates and cache loading. The upstream data service can change.
+
+### Regenerate the catalog
+
+Back up `archive.json` first. The upstream sources cover a limited time window, so a fresh download may omit older events. With Node.js 22 or later, run the following command from the repository root.
+
+```sh
+node tools/catalog.mjs .cache --download
+```
