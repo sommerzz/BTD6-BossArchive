@@ -14,7 +14,7 @@ using Il2CppAssets.Scripts.Unity.UI_New.Popups;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.Menu;
 
-[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.1.2","Local Mods")]
+[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.1.3","Local Mods")]
 [assembly: MelonGame("Ninja Kiwi","BloonsTD6")]
 [assembly: MelonAdditionalDependencies("BloonsTD6 Mod Helper")]
 
@@ -80,7 +80,6 @@ public sealed class ArchiveMod : MelonMod
         if(!Ui.IsCurrent(top) || !Ui.Visible)SuspendArchive();
         else if(!HasPopup())Ui.Keyboard();
     }
-    public override void OnLateUpdate()=>Ui?.AlignControls();
 
     static bool HasPopup()=>PopupScreen.instance && PopupScreen.instance.IsPopupActiveOrLoading();
     static void SuspendArchive()

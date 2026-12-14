@@ -1,9 +1,13 @@
 namespace BossArchive;
 
-// The game owns the entire child menu stack. Only the archive overlay is
-// missing from it. Preserve that one level across native menu replacement.
+// The archive's list and event pages share one native menu. A review opened
+// directly by Start Boss Challenge goes back to the challenge screen.
+internal enum ArchiveView { List, Event, Review }
 internal sealed record ArchiveLocation(string PreviewId,int Category,int Year,int Boss,
-    int Page,bool Elite,string SelectedId,bool SelectedElite);
+    int Page,bool Elite,string SelectedId,bool SelectedElite,ArchiveView View)
+{
+    public bool BackToList=>View==ArchiveView.Event;
+}
 
 internal sealed class ArchiveNavigation
 {

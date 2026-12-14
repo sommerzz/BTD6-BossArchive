@@ -22,8 +22,8 @@ internal sealed class Browser
 {
     readonly BossEventScreen screen;
     readonly RectTransform root;
-    RectTransform overlay,panel,actionRow;
-    readonly ArchiveControls controls=new();
+    RectTransform overlay,panel;
+    ArchiveView view;
     TMP_Text caption;
     readonly string[] bosses=Enum.GetNames<BossType>();
     int category,page,year,boss=-1,pages;
@@ -72,27 +72,27 @@ internal sealed class Browser
         string title=e==null?"Boss Archive":e.Title+" · Archive";
         if(caption.text!=title)caption.text=title;
     }
-    public void AlignControls(){
-        if(Visible && actionRow && screen && MenuManager.instance &&
-            MenuManager.instance.GetCurrentMenu()?.Pointer==screen.Pointer)controls.Align(screen,actionRow);
-        else controls.Restore();
-    }
     public void Dispose(){
         Opened=false;
-        controls.Restore();
         if(root){root.gameObject.SetActive(false);UObject.Destroy(root.gameObject);}
     }
     public void Hide(){
         Opened=false;
-        controls.Restore();
+        view=ArchiveView.List;
         if(overlay){overlay.gameObject.SetActive(false);UObject.Destroy(overlay.gameObject);}
-        overlay=panel=actionRow=null;
+        overlay=panel=null;
     }
-    public void Back()=>Hide();
+    public void Back(){
+        if(Location?.BackToList!=true){Hide();return;}
+        view=ArchiveView.List;
+        notice=null;
+        Render();
+    }
     internal ArchiveLocation Location {get;private set;}
     internal void Restore(ArchiveLocation state){
         category=state.Category; year=state.Year; boss=state.Boss; page=state.Page; elite=state.Elite;
         preview=ArchiveMod.Events.FirstOrDefault(e=>e.id==state.PreviewId);
+        view=preview==null?ArchiveView.List:state.View;
         var selected=ArchiveMod.Events.FirstOrDefault(e=>e.id==state.SelectedId);
         ArchiveMod.ResetSelection();
         if(selected!=null && Available(selected,out var type))Bind(selected,type,state.SelectedElite);
@@ -106,6 +106,7 @@ internal sealed class Browser
         var group=Filtered();
         page=Math.Max(0,Array.FindIndex(group,e=>e.id==preview.id))/Size;
         elite=screen.IsEliteSelected;
+        view=ArchiveView.Review;
         Show();
         return true;
     }
@@ -155,13 +156,14 @@ internal sealed class Browser
         page=next;preview=null;notice=null;Render();
     }
     public void Keyboard(){
+        if(view!=ArchiveView.List)return;
         float wheel=Input.mouseScrollDelta.y;
         if(wheel<0 || Input.GetKeyDown(KeyCode.RightArrow))Page(1);
         else if(wheel>0 || Input.GetKeyDown(KeyCode.LeftArrow))Page(-1);
     }
     static RectTransform Tint(Transform parent,float x,float y,float w,float h,Color color)
     {
-        var t=Art(parent,S.InsertPanelWhiteRound,x,y,w,h,true);
+        var t=Art(parent,S.InsertPanelWhite,x,y,w,h,true);
         t.GetComponent<Image>().color=color;
         return t;
     }
@@ -206,49 +208,57 @@ internal sealed class Browser
     {
         if(!Visible)return;
         if(panel){panel.gameObject.SetActive(false);UObject.Destroy(panel.gameObject);}
-        panel=Art(overlay,S.MainBGPanelBlue,0,0,1836,982,true);
-        actionRow=Rect("Archive controls",panel,454,-351,800,94);
+        // Reserve the bottom of the screen for the game's foreground controls.
+        // Both pages fit above y = -342 in the 1920 x 1080 reference canvas.
         var all=ArchiveMod.Events;
-        var group=all.Where(e=>(e.source=="Map only")== (category==1)).ToArray();
-        var years=new[]{0}.Concat(group.Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
         var list=Filtered();
         int index=preview==null?-1:Array.FindIndex(list,e=>e.id==preview.id);
         if(index>=0)page=index/Size;
         pages=Math.Max(1,(list.Length+Size-1)/Size);
         page=Math.Min(page,pages-1);
         var slice=list.Skip(page*Size).Take(Size).ToArray();
-        preview=slice.FirstOrDefault(e=>e.id==preview?.id)??slice.FirstOrDefault();
-        // Rules and Play temporarily bind the preview to the game. Remember
-        // what the player saw before the click, even if the screen is destroyed.
+        if(index<0){
+            // Never silently swap in a different event when the catalog updates.
+            view=ArchiveView.List;
+            preview=null;
+        }else preview=list[index];
         Location=new(preview?.id,category,year,boss,page,elite,
-            ArchiveMod.Selected?.id,screen.IsEliteSelected);
-        Label(panel,"Boss Archive",-600,416,550,85,63,Color.white,true);
+            ArchiveMod.Selected?.id,screen.IsEliteSelected,view);
+        if(view!=ArchiveView.List){
+            panel=Art(overlay,S.MainBGPanelGrey,0,68,1280,804,true);
+            ButtonAt(panel,S.CloseBtn,"",Back,581,345,82,82);
+            Details(preview);
+            return;
+        }
+
+        panel=Art(overlay,S.MainBGPanelBlue,0,68,1512,820,true);
+        var years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1))
+            .Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
+        Label(panel,"Boss Archive",-482,342,450,82,60,Color.white,true);
         ButtonAt(panel,S.BlueBtnLong,year==0?"All years":year.ToString(),()=>{
             year=years[(Array.IndexOf(years,year)+1)%years.Length];Filter();
-        },-130,416,252,76);
+        },-118,342,235,74);
         ButtonAt(panel,S.BlueBtnLong,boss<0?"All bosses":bosses[boss],()=>{
             boss=boss==bosses.Length-1?-1:boss+1;Filter();
-        },189,416,350,76);
-        Check(panel,"Rewards",ArchiveMod.Rewards,606,416,241);
-        ButtonAt(panel,S.CloseBtn,"",Hide,864,434,93,93);
+        },190,342,345,74);
+        Check(panel,"Rewards",ArchiveMod.Rewards,510,342,230);
+        ButtonAt(panel,S.CloseBtn,"",Back,695,350,85,85);
         for(int i=0;i<2;i++){
             int k=i;
             var count=all.Count(e=>(e.source=="Map only")== (k==1));
             ButtonAt(panel,k==category?S.YellowBtnLong:S.BlueBtnLong,
-                (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-723+k*300,319,284,72);
+                (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-557+k*326,259,310,66);
         }
-        Check(panel,"Show scoring",ArchiveMod.ShowScoring,-127,318,277);
-        if(list.Length==0)Label(panel,"Try another year or boss",-420,0,780,90,37,Color.white);
-        for(int i=0;i<slice.Length;i++)Row(slice[i],207-i*129);
-        ButtonAt(panel,S.BlueBtnLong,"Refresh",()=>{ArchiveMod.UpdateList();Render();},-760,-414,210,68);
+        Check(panel,"Show scoring",ArchiveMod.ShowScoring,561,259,300);
+        if(list.Length==0)Label(panel,"Try another year or boss",0,0,880,90,40,Color.white);
+        for(int i=0;i<slice.Length;i++)Row(slice[i],163-i*108);
+        ButtonAt(panel,S.BlueBtnLong,"Refresh",()=>{ArchiveMod.UpdateList();Render();},-603,-359,218,65);
         if(ArchiveMod.Selected!=null)
-            ButtonAt(panel,S.BlueBtnLong,"Clear selection",()=>{ArchiveMod.ResetSelection();Hide();},-504,-413,254,66);
-        else Label(panel,ArchiveMod.Status,-504,-413,269,54,24,Pale,true);
-        ButtonAt(panel,S.BlueBtn,"<",()=>Page(-1),-305,-411,81,72);
-        Label(panel,(page+1)+" / "+pages,-175,-413,160,58,32,Color.white);
-        ButtonAt(panel,S.BlueBtn,">",()=>Page(1),-44,-411,81,72);
-        if(preview!=null)Details(preview);
-        else Label(panel,"No matching events",462,5,717,82,42,Pale);
+            ButtonAt(panel,S.BlueBtnLong,"Clear selection",()=>{ArchiveMod.ResetSelection();Hide();},-312,-359,330,65);
+        Label(panel,ArchiveMod.Status,ArchiveMod.Selected==null?-261:63,-359,382,55,24,Pale);
+        ButtonAt(panel,S.BlueBtn,"<",()=>Page(-1),327,-359,76,65);
+        Label(panel,(page+1)+" / "+pages,501,-359,228,57,33,Color.white);
+        ButtonAt(panel,S.BlueBtn,">",()=>Page(1),674,-359,76,65);
     }
     static bool Available(Event e,out BossType type){
         return Enum.TryParse(e.boss,true,out type)&&GameData.Instance.mapSet.TryGetMapDetails(e.map,out var map)&&map!=null;
@@ -256,7 +266,14 @@ internal sealed class Browser
     static void MapImage(Transform parent,Event e,int x,int y,int width,int height)
     {
         if(!GameData.Instance.mapSet.TryGetMapDetails(e.map,out var map)||map==null)return;
-        var img=Rect("Map",parent,x,y,width,height).gameObject.AddComponent<Image>();
+        // Use a rectangular border for a rectangular sprite, including the
+        // list thumbnails. Neither edge depends on a sliced panel's radius.
+        var border=Rect("Map border",parent,x,y,width,height);
+        var rim=border.gameObject.AddComponent<Image>();
+        rim.color=Rim;rim.raycastTarget=false;
+        var inset=Rect("Map inset",border,0,0,width-6,height-6).gameObject.AddComponent<Image>();
+        inset.color=Ink;inset.raycastTarget=false;
+        var img=Rect("Map",border,0,0,width-10,height-10).gameObject.AddComponent<Image>();
         img.SetSprite(map.mapSprite);
         img.raycastTarget=false;
     }
@@ -264,43 +281,39 @@ internal sealed class Browser
     static Color SourceColor(Event e)=>e.source=="Open Data"?Mint:e.source=="Wiki"?Gold:Coral;
     void Row(Event e,int y)
     {
-        bool focus=e==preview, score=ArchiveMod.ShowScoring.Value&&category==0;
-        var row=Framed(panel,-434,y,892,117,focus,focus?new Color32(28,111,162,255):Dark);
+        bool focus=e.id==ArchiveMod.Selected?.id, score=ArchiveMod.ShowScoring.Value&&category==0;
+        var row=Framed(panel,0,y,1424,102,focus,focus?new Color32(28,111,162,255):Dark);
         bool playable=Available(e,out var type);
+        MapImage(row,e,-531,0,133,82);
         if(playable){
-            var bg=Rect("Boss banner",row,-352,0,139,91).gameObject.AddComponent<Image>();
-            bg.SetSprite(GameData.Instance.bosses.GetBossData(type).eventBackground);
-            bg.raycastTarget=false;
-            MapImage(row,e,-337,0,140,91);
-            var icon=Rect("Boss",row,-382,0,116,104).gameObject.AddComponent<Image>();
+            var icon=Rect("Boss",row,-653,0,100,94).gameObject.AddComponent<Image>();
             icon.SetSprite(GameData.Instance.bosses.GetBossData(type).eventIcon);
             icon.preserveAspect=true;icon.raycastTarget=false;
         }
-        Label(row,e.Title,-86,30,331,40,32,Color.white,true);
-        Label(row,e.MapName,-86,-3,331,34,26,Gold,true);
-        Label(row,e.Dates,-86,-34,331,30,20,Pale,true);
+        Label(row,e.Title,-255,20,378,40,34,Color.white,true);
+        Label(row,e.MapName,-255,-21,378,36,27,Gold,true);
+        Label(row,e.Dates,137,score?20:0,375,38,25,Pale);
         if(score){
-            Label(row,e.Score(false)+" · Normal",175,29,205,32,20,Color.white);
-            Label(row,e.Score(true)+" · Elite",175,-1,205,32,20,Pale);
-            Label(row,e.count.HasValue?e.count.Value.ToString("N0",CultureInfo.InvariantCulture)+" entries":Source(e),
-                175,-32,206,30,19,SourceColor(e));
-        }else{
-            Label(row,Source(e),171,1,196,54,25,SourceColor(e));
-        }
-        if(!playable){Label(row,"Unavailable",354,0,148,56,21,Coral);return;}
-        void Select(){
+            Label(row,Source(e),137,-19,365,34,24,SourceColor(e));
+            Label(row,e.Score(false)+" · Normal",458,26,249,30,21,Color.white);
+            Label(row,e.Score(true)+" · Elite",458,0,249,30,21,Pale);
+            Label(row,e.count.HasValue?e.count.Value.ToString("N0",CultureInfo.InvariantCulture)+" entries":"Entries unavailable",
+                458,-26,249,28,19,Mint);
+        }else Label(row,Source(e),458,0,249,46,28,SourceColor(e));
+        if(!playable){Label(row,"Unavailable",646,0,111,60,18,Coral);return;}
+        void Inspect(){
             preview=e;
             notice=null;
+            view=ArchiveView.Event;
             Bind(e,type);
             Render();
         }
-        Hit(row,"Inspect event",-80,0,710,108,Select);
-        bool selected=e.id==ArchiveMod.Selected?.id;
-        ButtonAt(row,selected?S.YellowBtnLong:S.GreenBtnLong,selected?"Selected":"Select",Select,353,0,149,66);
+        Hit(row,"Inspect event",-58,0,1292,96,Inspect);
+        ButtonAt(row,S.InfoBtn,"",Inspect,646,0,78,78);
     }
     void Details(Event e)
     {
-        var box=Framed(panel,454,-44,853,807,false,new Color32(53,83,117,255));
+        var box=panel;
         if(!Available(e,out var type)){
             Label(box,"Unavailable on this version",0,0,741,80,40,Coral);return;
         }
@@ -308,91 +321,89 @@ internal sealed class Browser
         var r=elite?e.elite:e.normal;
         void Mode(bool hard){
             elite=hard;notice=null;
-            if(e.id==ArchiveMod.Selected?.id)Bind(e,type);
+            Bind(e,type);
             Render();
         }
-        ButtonAt(box,!elite?S.YellowBtnLong:S.BlueBtnLong,"Normal",()=>Mode(false),-189,336,329,78);
-        ButtonAt(box,elite?S.PurpleBtnLong:S.BlueBtnLong,"Elite",()=>Mode(true),189,336,329,78);
-        var head=Tint(box,0,195,803,180,Ink);
-        var portrait=Rect("Portrait",head,-327,1,164,182).gameObject.AddComponent<Image>();
+        Label(box,e.Title,-392,342,404,65,41,Color.white,true);
+        ButtonAt(box,!elite?S.YellowBtnLong:S.BlueBtnLong,"Normal",()=>Mode(false),-62,342,221,71);
+        ButtonAt(box,elite?S.PurpleBtnLong:S.BlueBtnLong,"Elite",()=>Mode(true),160,342,195,71);
+        Check(box,"Rewards",ArchiveMod.Rewards,402,342,231);
+        var head=Tint(box,0,194,1190,183,Ink);
+        var portrait=Rect("Portrait",head,-487,0,204,199).gameObject.AddComponent<Image>();
         portrait.SetSprite(elite?data.elitePortrait:data.normalPortrait);
         portrait.preserveAspect=true;portrait.raycastTarget=false;
-        Tint(head,-159,0,157,112,Rim);
-        MapImage(head,e,-159,0,148,102);
-        Label(head,e.Title,96,58,319,43,30,Color.white,true);
-        Label(head,e.MapName,96,20,319,34,26,Gold,true);
+        MapImage(head,e,-248,0,235,151);
+        Label(head,e.MapName,128,57,459,49,39,Color.white,true);
         string mode=r?.mode switch{"Clicks"=>"CHIMPS","DoubleMoabHealth"=>"Double HP MOABs",
             "AlternateBloonsRounds"=>"Alternate Bloons Rounds","HalfCash"=>"Half Cash",_=>r?.mode};
-        Label(head,r==null?"Standard Boss Challenge":r.difficulty+" · "+mode,96,-12,319,31,22,Pale,true);
+        Label(head,r==null?"Standard Boss Challenge":r.difficulty+" · "+mode,128,13,459,38,27,Pale,true);
         if(r!=null){
-            Art(head,S.LivesIcon2,-48,-53,35,35);
-            Label(head,r.lives.ToString(),9,-53,71,37,23,Color.white,true);
-            Art(head,S.CoinIcon,65,-53,36,36);
-            Label(head,r.startingCash.ToString("N0",CultureInfo.InvariantCulture),163,-53,149,37,24,Color.white,true);
-        }
-        Art(head,S.ChallengeRulesBtn,323,14,106,106);
-        Label(head,"Rules",323,-48,124,45,27,Color.white);
-        Hit(head,"Challenge rules",323,0,140,155,()=>OpenRules(e,type));
+            Art(head,S.LivesIcon2,-78,-42,44,44);
+            Label(head,r.lives.ToString(),10,-42,110,43,30,Color.white,true);
+            Art(head,S.CoinIcon,107,-42,44,44);
+            Label(head,r.startingCash.ToString("N0",CultureInfo.InvariantCulture),244,-42,204,43,30,Color.white,true);
+        }else Label(head,Source(e),128,-42,459,43,29,Coral,true);
+        Art(head,S.ChallengeRulesBtn,485,15,118,118);
+        Label(head,"Rules",485,-56,156,43,30,Color.white);
+        Hit(head,"Challenge rules",485,0,166,166,()=>OpenRules(e,type));
         if(r!=null){
-            Art(box,S.BossBoostIcon,-340,73,43,43);
-            Label(box,$"HP {r._bloonModifiers.healthMultipliers.boss*100:0.#}%",-240,73,147,40,23,Color.white,true);
-            Art(box,S.FasterBossIcon,-130,73,44,44);
-            Label(box,$"Speed {r._bloonModifiers.bossSpeedMultiplier*100:0.#}%",-18,73,177,40,23,Color.white,true);
-            Art(box,S.ParagonLimitIcon,127,73,43,43);
-            Label(box,r.maxParagons>=99?"No paragon cap":"Paragons "+r.maxParagons,257,73,202,40,23,Color.white,true);
-        }else Label(box,"Map only · Standard challenge rules",0,73,765,40,25,Coral);
+            Art(box,S.BossBoostIcon,-501,67,48,48);
+            Label(box,$"Boss HP {r._bloonModifiers.healthMultipliers.boss*100:0.#}%",-332,67,272,43,26,Color.white,true);
+            Art(box,S.FasterBossIcon,-149,67,48,48);
+            Label(box,$"Boss speed {r._bloonModifiers.bossSpeedMultiplier*100:0.#}%",39,67,302,43,26,Color.white,true);
+            Art(box,S.ParagonLimitIcon,255,67,48,48);
+            Label(box,r.maxParagons>=99?"No paragon cap":"Paragons "+r.maxParagons,429,67,277,43,26,Color.white,true);
+        }else Label(box,"Map only · Standard challenge rules",0,67,960,43,26,Coral);
         var enabled=ArchiveMod.Rewards.Value;
-        Label(box,enabled?"Rewards":"Rewards · Off",0,20,587,55,35,enabled?Gold:Color.white);
+        Label(box,enabled?"Rewards":"Rewards · Off",0,13,590,50,35,enabled?Gold:Color.white);
         bool collection=ArchiveRewards.CollectionActive;
         for(int tier=1;tier<=5;tier++)Tier(box,e,tier,type,collection);
         Label(box,notice??(enabled?"Once per tier, event and difficulty on this PC":"Enable Rewards to earn the items shown"),
-            0,-235,782,34,23,notice!=null?Coral:enabled?Mint:Pale);
-        actionRow.SetParent(box,false);
-        actionRow.anchoredPosition=new Vector2(0,-307);
-        ButtonAt(actionRow,S.GreenBtnLong,"Co-op",()=>Play(e,type,true),-121,0,224,80);
-        ButtonAt(actionRow,S.GreenBtnLong,"Start",()=>Play(e,type,false),121,0,224,80);
-        Label(box,"Private co-op · Choose the same event and difficulty on each PC",0,-373,791,30,21,Pale);
+            0,-243,1130,35,24,notice!=null?Coral:enabled?Mint:Pale);
+        ButtonAt(box,S.GreenBtnLong,"Co-op",()=>Play(e,type,true),-196,-305,355,84);
+        ButtonAt(box,S.GreenBtnLong,"Start",()=>Play(e,type,false),196,-305,355,84);
+        Label(box,"Private co-op · Choose the same event and difficulty on each PC",0,-366,1116,32,22,Pale);
     }
 
     void Tier(Transform host,Event e,int tier,BossType type,bool collection)
     {
         var plan=RewardPlan.For(tier,elite,collection);
         int status=ArchiveRewards.Status(e,elite,tier);
-        var card=Tint(host,(tier-3)*159,-112,151,207,status==1?Mint:Rim);
-        Tint(card,0,0,145,201,Teal);
-        Label(card,"Tier "+tier,0,79,121,37,24,Color.white);
+        var card=Tint(host,(tier-3)*235,-118,223,207,status==1?Mint:Rim);
+        Tint(card,0,0,215,199,Teal);
+        Label(card,"Tier "+tier,0,79,135,37,25,Color.white);
         for(int s=0;s<5;s++){
-            var star=Art(card,S.Star,(s-2)*22,51,20,20);
+            var star=Art(card,S.Star,(s-2)*27,51,23,23);
             star.GetComponent<Image>().color=s<tier?new Color32(194,241,255,255):Dark;
         }
-        int ix=plan.Trophies>0?-32:0;
+        int ix=plan.Trophies>0?-48:0;
         var money=Rect("Monkey Money",card,ix,17,56,37).gameObject.AddComponent<Image>();
         money.raycastTarget=false;
         money.preserveAspect=true;
         new MonkeyMoneyLoot(plan.Money).ApplySprite(money);
         Label(card,plan.Money.ToString(),ix,-6,68,31,23,Color.white);
         if(plan.Trophies>0){
-            Art(card,S.TrophyIcon,33,18,42,42);
-            Label(card,plan.Trophies.ToString(),33,-6,59,31,23,Color.white);
+            Art(card,S.TrophyIcon,48,18,42,42);
+            Label(card,plan.Trophies.ToString(),48,-6,59,31,23,Color.white);
         }
         if(plan.Power!=null)Art(card,plan.Power switch{
             "CashDrop"=>S.CashDropIcon,"MoabMine"=>S.MoabMineIcon,
             "BananaFarmer"=>S.BananaFarmerIcon,"SuperMonkeyStorm"=>S.SuperMonkeyStormIcon,
             "MonkeyBoost"=>S.MonkeyBoostIcon,_=>S.TechbotIcon},
-            plan.Insta>0?-33:0,-44,45,45);
+            plan.Insta>0?-48:0,plan.Badge?-45:-53,49,49);
         if(plan.Insta>0){
-            Art(card,plan.Insta==2?S.InstaRandomTier2:plan.Insta==3?S.InstaRandomTier3:S.InstaRandomTier4,33,-44,43,43);
-            Label(card,"x1",48,-59,36,25,17,Color.white);
+            Art(card,plan.Insta==2?S.InstaRandomTier2:plan.Insta==3?S.InstaRandomTier3:S.InstaRandomTier4,48,-48,46,46);
+            Label(card,"x1",66,-62,36,25,17,Color.white);
         }
         if(plan.Badge){
-            var badge=Rect("Boss medal",card,-34,-81,38,38).gameObject.AddComponent<Image>();
+            var badge=Rect("Boss medal",card,0,-52,44,44).gameObject.AddComponent<Image>();
             var info=GameData.Instance.bosses.GetBossData(type);
             badge.SetSprite(elite?info.eliteBadgeIcon:info.normalBadgeIcon);
             badge.preserveAspect=true;badge.raycastTarget=false;
-            if(plan.Collection>0)Label(card,"+"+plan.Collection+" CE",27,-82,75,27,18,Gold);
+            if(plan.Collection>0)Label(card,"+"+plan.Collection+" CE",0,-84,132,26,18,Gold);
         }
-        if(status==1)Art(card,S.TickGreenIcon,58,85,41,41);
-        else if(status<0)Label(card,"!",58,85,31,38,30,Coral);
+        if(status==1)Art(card,S.TickGreenIcon,82,77,40,40);
+        else if(status<0)Label(card,"!",82,77,31,38,30,Coral);
     }
 
     bool Bind(Event e,BossType type,bool? difficulty=null)

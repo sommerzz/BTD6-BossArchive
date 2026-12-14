@@ -4,7 +4,7 @@ Replay past Bloons TD 6 boss events as local Boss Challenges on Windows. Browse 
 
 **[Download BossArchive.dll from the latest release](https://github.com/sommerzz/BTD6-BossArchive/releases/latest)**
 
-> This guide covers the 1.1.2 test build. For the public 1.0.1 release, see the [1.0.1 player guide](https://github.com/sommerzz/BTD6-BossArchive/blob/11147cf/README.md).
+> This guide covers the 1.1.3 test build. For the public 1.0.1 release, see the [1.0.1 player guide](https://github.com/sommerzz/BTD6-BossArchive/blob/11147cf/README.md).
 
 ## Installation
 
@@ -17,13 +17,13 @@ Replay past Bloons TD 6 boss events as local Boss Challenges on Windows. Browse 
 
 1. Open **Bosses** for events with archived or reconstructed rules. Choose **Map only** to play the original boss and map with standard rules.
 2. Filter by year and boss. Use the mouse wheel or arrows to change pages.
-3. Click a row or **Select**, then choose **Normal** or **Elite** in the right panel. Open **Rules** to see the selected difficulty's restrictions and modifiers. Turn on **Show scoring** to see scoring methods and entry counts.
-4. Pick your hero to the left of **Co-op**. When available, Double Cash and Fast Track appear to the right of **Start**.
+3. Click an event row or its blue **i** button to open the event page. To see scoring methods and entry counts in the list, enable **Show scoring**.
+4. Choose **Normal** or **Elite** and review the five reward tiers. **Rules** shows the selected difficulty's restrictions and modifiers. The game's hero selector, Double Cash, and Fast Track controls stay in their usual positions when available.
 5. Choose **Start** or **Co-op**. Regular save slots and overwrite prompts apply. Canceling an overwrite prompt keeps the archive open.
 
-Use **Back** to return through the game's menus. When you leave the last submenu, the archive restores your page, filters, boss, and difficulty. Starting a game or returning to the main menu clears this return point.
+Use **Back** to return from **Rules**, hero selection, or **Co-op** to the event page. Press **Back** again to return to the same list page and filters. Starting a game or returning to the main menu clears this return point.
 
-If you close the archive with an event selected, **Start Boss Challenge** reopens the archive. Choose **Clear selection** to return to regular Boss Challenge. Loading a previously saved Boss Challenge does not restore your archive selection.
+If you close the archive with an event selected, **Start Boss Challenge** opens its event page directly. In that case **Back** returns to Boss Challenge. Choose **Clear selection** in the archive list to return to regular play. Loading a previously saved Boss Challenge does not restore your archive selection.
 
 ### Private co-op
 

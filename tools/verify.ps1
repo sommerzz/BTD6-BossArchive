@@ -9,8 +9,17 @@ $events=$catalog.GetMethod('Load').Invoke($null,$null)
 $navType=$assembly.GetType('BossArchive.ArchiveNavigation',$true)
 $locationType=$assembly.GetType('BossArchive.ArchiveLocation',$true)
 $nav=[Activator]::CreateInstance($navType,$true)
-$view=[Activator]::CreateInstance($locationType,[object[]]@('preview',0,2025,3,4,$true,'selected',$false))
-$child=[Activator]::CreateInstance($locationType,[object[]]@('other',1,0,-1,0,$false,$null,$false))
+$viewType=$assembly.GetType('BossArchive.ArchiveView',$true)
+function New-ArchiveLocation([string]$name){
+    $pageType=[Enum]::Parse($viewType,$name)
+    [Activator]::CreateInstance($locationType,[object[]]@('preview',0,2025,3,4,$true,'selected',$false,$pageType))
+}
+$view=New-ArchiveLocation Event
+$child=New-ArchiveLocation List
+$review=New-ArchiveLocation Review
+if(!$view.BackToList -or $child.BackToList -or $review.BackToList){
+    throw 'Back should return to the list only when the event was opened from that list'
+}
 function Assert-ArchiveStep([bool]$top,[bool]$busy,[bool]$visible,[string]$expected){
     $actual=$navType.GetMethod('Next').Invoke($nav,@($top,$busy,$visible)).ToString()
     if($actual -ne $expected){throw "Archive navigation expected $expected, got $actual"}
@@ -28,11 +37,19 @@ Assert-ArchiveStep $true $false $false Wait
 Assert-ArchiveStep $true $true $true Wait
 Assert-ArchiveStep $true $false $true Restore
 if(![object]::ReferenceEquals($view,$nav.Pending)){throw 'Nested menu changed the archive location'}
+if(!$nav.Pending.BackToList -or $nav.Pending.Page -ne 4 -or !$nav.Pending.Elite){
+    throw 'The event page lost its return point or difficulty'
+}
 $navType.GetMethod('Clear').Invoke($nav,$null)
 Assert-ArchiveStep $true $false $true None
 # Direct return, then a new visit interrupted by a match or the main menu.
 $navType.GetMethod('Suspend').Invoke($nav,(,$child))
 Assert-ArchiveStep $true $false $true Restore
+$navType.GetMethod('Clear').Invoke($nav,$null)
+$navType.GetMethod('Suspend').Invoke($nav,(,$review))
+Assert-ArchiveStep $false $false $true Wait
+Assert-ArchiveStep $true $false $true Restore
+if($nav.Pending.BackToList){throw 'A direct challenge review must return to Boss Challenge'}
 $navType.GetMethod('Clear').Invoke($nav,$null)
 $navType.GetMethod('Suspend').Invoke($nav,(,$view))
 Assert-ArchiveStep $true $false $false OpenChallenge
