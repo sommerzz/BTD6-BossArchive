@@ -100,12 +100,23 @@ if($example.Title -ne 'Diamondback #9' -or $example.map -ne 'Streambed' -or $exa
 $events | Group-Object source | Select-Object Name,Count
 $example | Format-List Title,MapName,Dates,count
 if($Online){
+    $missing=$events[0].id
+    $cacheTest=Join-Path $root ('bin\test-update-'+[guid]::NewGuid().ToString('N')+'.json')
+    $catalog.GetField('FileName').SetValue($null,$cacheTest)
     $partial=[Array]::CreateInstance($events.GetType().GetElementType(),$events.Length-1)
     [array]::Copy($events,1,$partial,0,$partial.Length)
-    $new=$catalog.GetMethod('Refresh').Invoke($null,(,$partial)).GetAwaiter().GetResult()
-    if($new.Length -lt $events.Length -or $new[0].start -lt $events[0].start){throw 'Online merge failed'}
-    $again=$catalog.GetMethod('Load').Invoke($null,$null)
-    if($again.Length -ne $new.Length){throw 'Cache reload failed'}
-    "Refresh and cache verified: $($new.Length) events"
+    try {
+        $new=$catalog.GetMethod('Refresh').Invoke($null,(,$partial)).GetAwaiter().GetResult()
+        if($new.Length -lt $events.Length -or $missing -notin $new.id){throw 'Online merge failed'}
+        $disk=Get-Content -Raw -LiteralPath $cacheTest | ConvertFrom-Json
+        $restored=@($disk | Where-Object id -eq $missing)
+        if($restored.Count -ne 1 -or !$restored[0].normal._towers -or !$restored[0].elite._towers){throw 'New rules were not persisted'}
+        $again=$catalog.GetMethod('Load').Invoke($null,$null)
+        if($again.Length -ne $new.Length -or @($again | Where-Object id -eq $missing).Count -ne 1){throw 'Cache reload failed'}
+        "Refresh and cache verified: $($new.Length) events. Recovered $missing"
+    } finally {
+        [IO.File]::Delete($cacheTest)
+        [IO.File]::Delete("$cacheTest.tmp")
+    }
 }
 

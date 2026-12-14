@@ -88,35 +88,22 @@ internal static class Catalog
         additions.Concat(list).Where(e=>e.end<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
         .GroupBy(e=>e.id).Select(g=>g.First()).OrderByDescending(e=>e.start).ToArray();
 
+    public static int Skipped {get;private set;}
     public static async Task<Event[]> Refresh(Event[] list)
     {
+        Skipped=0;
         const string api="https://btd6data.com/api/";
         using var doc=JsonDocument.Parse(await Client.GetStringAsync(api+"history/boss?limit=50").ConfigureAwait(false));
         var added=new List<Event>();
         foreach(var m in doc.RootElement.GetProperty("body").EnumerateArray()){
-            string Str(string k)=>m.GetProperty(k).GetString();
-            long Num(string k)=>m.GetProperty(k).GetInt64();
-            string id=Str("id");
-            if(Num("end")>DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()||list.Any(x=>x.id==id)||
-                !Regex.IsMatch(id,@"^[a-zA-Z0-9_-]{1,90}$")) continue;
-            string path="/btd6/bosses/"+id+"/metadata/";
-            string data=await Client.GetStringAsync(api+"batch?k="+Uri.EscapeDataString(path+"standard")+
-                "&k="+Uri.EscapeDataString(path+"elite")).ConfigureAwait(false);
-            Rules normal=null,elite=null;
-            foreach(string line in data.Split('\n',StringSplitOptions.RemoveEmptyEntries)){
-                using var reply=JsonDocument.Parse(line);
-                var r=reply.RootElement;
-                if(r.GetProperty("s").GetInt32()!=200)continue;
-                var rules=r.GetProperty("b").GetProperty("body").Deserialize<Rules>(Json);
-                var key=r.GetProperty("k").GetString();
-                if(key==path+"standard")normal=rules;
-                if(key==path+"elite")elite=rules;
+            try{
+                var entry=await ReadEvent(m,list,api).ConfigureAwait(false);
+                if(entry!=null)added.Add(entry);
+            }catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or
+                JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException){
+                // A partially archived event must not block other, complete entries.
+                Skipped++;
             }
-            if(normal?.Valid()!=true||elite?.Valid()!=true||normal.map!=elite.map||string.IsNullOrEmpty(normal.map))continue;
-            int.TryParse(Regex.Match(Str("name"),@"\d+$").Value,out int n);
-            added.Add(new Event{id=id,boss=Str("bossType"),n=n,map=normal.map,source="Open Data",
-                start=Num("start"),end=Num("end"),count=(int)(Num("totalScores_standard")+Num("totalScores_elite")),
-                ns=Str("normalScoringType"),es=Str("eliteScoringType"),normal=normal,elite=elite});
         }
         if(added.Count==0)return list;
         var result=Merge(list,added);
@@ -125,5 +112,33 @@ internal static class Catalog
         File.Move(FileName+".tmp",FileName,true);
         return result;
     }
-}
 
+    static async Task<Event> ReadEvent(JsonElement m,Event[] list,string api)
+    {
+        string Str(string k)=>m.GetProperty(k).GetString();
+        long Num(string k)=>m.GetProperty(k).GetInt64();
+        string id=Str("id");
+        if(Num("end")>DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()||list.Any(x=>x.id==id))return null;
+        if(!Regex.IsMatch(id??"",@"^[a-zA-Z0-9_-]{1,90}$") || string.IsNullOrWhiteSpace(Str("bossType")) ||
+            Num("start")<=0 || Num("start")>=Num("end"))throw new JsonException("Invalid boss event");
+        string path="/btd6/bosses/"+id+"/metadata/";
+        string data=await Client.GetStringAsync(api+"batch?k="+Uri.EscapeDataString(path+"standard")+
+            "&k="+Uri.EscapeDataString(path+"elite")).ConfigureAwait(false);
+        Rules normal=null,elite=null;
+        foreach(string line in data.Split('\n',StringSplitOptions.RemoveEmptyEntries)){
+            using var reply=JsonDocument.Parse(line);
+            var r=reply.RootElement;
+            if(r.GetProperty("s").GetInt32()!=200)continue;
+            var rules=r.GetProperty("b").GetProperty("body").Deserialize<Rules>(Json);
+            var key=r.GetProperty("k").GetString();
+            if(key==path+"standard")normal=rules;
+            if(key==path+"elite")elite=rules;
+        }
+        if(normal?.Valid()!=true||elite?.Valid()!=true||normal.map!=elite.map||string.IsNullOrEmpty(normal.map))
+            throw new JsonException("Incomplete boss rules");
+        int.TryParse(Regex.Match(Str("name")??"",@"\d+$").Value,out int n);
+        return new Event{id=id,boss=Str("bossType"),n=n,map=normal.map,source="Open Data",
+            start=Num("start"),end=Num("end"),count=(int)(Num("totalScores_standard")+Num("totalScores_elite")),
+            ns=Str("normalScoringType"),es=Str("eliteScoringType"),normal=normal,elite=elite};
+    }
+}

@@ -12,8 +12,9 @@ using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.Coop;
 using Il2CppAssets.Scripts.Unity.UI_New.ChallengeEditor;
 using Il2CppAssets.Scripts.Unity.UI_New;
+using Il2CppAssets.Scripts.Unity.Menu;
 
-[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.1.0","Local Mods")]
+[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.1.1","Local Mods")]
 [assembly: MelonGame("Ninja Kiwi","BloonsTD6")]
 [assembly: MelonAdditionalDependencies("BloonsTD6 Mod Helper")]
 
@@ -26,7 +27,11 @@ public sealed class ArchiveMod : MelonMod
     internal static Browser Ui;
     internal static Task<Event[]> Refresh;
     internal static string Status="Offline catalog";
-    static bool attempted,coop;
+    static bool coop;
+    static long nextRefresh;
+    static Browser.Bookmark pending;
+    static bool sawSubmenu,returningToChallenge;
+    static int leftFrame;
     static IntPtr lobby;
     static MelonPreferences_Entry<bool> autoUpdate;
     internal static MelonPreferences_Entry<bool> Rewards,ShowScoring;
@@ -44,7 +49,6 @@ public sealed class ArchiveMod : MelonMod
     internal static void UpdateList()
     {
         if(Refresh!=null)return;
-        attempted=true;
         Status="Checking for new events...";
         Refresh=Task.Run(()=>Catalog.Refresh(Events));
     }
@@ -53,15 +57,40 @@ public sealed class ArchiveMod : MelonMod
         if(Refresh?.IsCompleted==true){
             if(Refresh.IsCompletedSuccessfully){
                 Events=Refresh.Result;
-                Status="Up to date";
+                Status=Catalog.Skipped>0?"Retrying missing events":"Up to date";
+                nextRefresh=Environment.TickCount64+(Catalog.Skipped>0?2:30)*60000L;
             }else{
                 Status="Offline catalog";
+                nextRefresh=Environment.TickCount64+120000;
                 LoggerInstance.Warning("Refresh: "+Refresh.Exception?.GetBaseException().Message);
             }
             Refresh=null;
             if(Ui?.Visible==true) Ui.Render();
         }
         if(Ui?.Visible==true)Ui.Keyboard();
+    }
+    public override void OnLateUpdate()=>Ui?.AlignControls();
+
+    // The game can replace the entire BossEventScreen while a sub-menu is open.
+    // Keep only plain data across that transition, never a Unity object.
+    internal static void LeaveForSubmenu(Browser browser)
+    {
+        pending=browser.Capture();
+        sawSubmenu=returningToChallenge=false;
+        leftFrame=Time.frameCount;
+        browser.Hide();
+    }
+    internal static void CancelReturn()=>pending=null;
+    static bool ReadyForReturn(BossEventScreen screen)
+    {
+        var manager=MenuManager.instance;
+        if(!manager || manager.IsTransitioning || screen.inTransitionAnimation)return false;
+        if(manager.GetCurrentMenu()?.Pointer!=screen.Pointer){
+            sawSubmenu=true;
+            return false;
+        }
+        // Also recover if the requested menu was unavailable.
+        return Time.frameCount-leftFrame>1 && (sawSubmenu || Time.frameCount-leftFrame>90);
     }
     internal static void ResetSelection()
     {
@@ -76,14 +105,28 @@ public sealed class ArchiveMod : MelonMod
         static void Postfix(BossEventScreen __instance)
         {
             var screen=__instance;
+            bool resume=pending!=null;
+            if(resume){
+                if(!ReadyForReturn(screen))return;
+                if(screen.bossChallengeObj && !screen.bossChallengeObj.activeInHierarchy && !returningToChallenge){
+                    returningToChallenge=true;
+                    screen.BossChallengeClicked();
+                    return;
+                }
+            }
             if(!screen.bossChallengeObj || !screen.bossChallengeObj.activeInHierarchy ||
                 !screen.startBossEventBtnTxt || screen.inTransitionAnimation) return;
             if(Ui==null || !Ui.Attached(screen)){
                 Ui?.Dispose();
                 Ui=new Browser(screen);
             }
+            if(resume){
+                var state=pending;
+                CancelReturn();
+                Ui.Restore(state);
+            }
             Ui.Tick();
-            if(!attempted && autoUpdate.Value)UpdateList();
+            if(autoUpdate.Value && Refresh==null && Environment.TickCount64>=nextRefresh)UpdateList();
         }
     }
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.OverrideClose))]
@@ -104,15 +147,18 @@ public sealed class ArchiveMod : MelonMod
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.ReOpen))]
     static class ReturnFromRules
     {
-        static void Postfix(BossEventScreen __instance){
-            if(Ui?.ViewingRules==true && Ui.Attached(__instance))Ui.Returned();
-        }
+        static void Postfix(){if(pending!=null)sawSubmenu=true;}
     }
-    [HarmonyPatch(typeof(ChallengeRulesScreen),nameof(ChallengeRulesScreen.OnClose))]
+    [HarmonyPatch(typeof(ChallengeRulesScreen),nameof(ChallengeRulesScreen.Open))]
     static class ReturnFromRulesPopup
     {
-        static void Postfix(){
-            if(Ui?.ViewingRules==true)Ui.Returned();
+        static void Postfix(){if(pending!=null)sawSubmenu=true;}
+    }
+    [HarmonyPatch(typeof(CommonForegroundScreen),nameof(CommonForegroundScreen.ChangeHeroButtonClicked))]
+    static class ChangeHero
+    {
+        static void Prefix(){
+            if(Ui?.Visible==true)LeaveForSubmenu(Ui);
         }
     }
     [HarmonyPatch(typeof(LeaderboardPlayerPanel),nameof(LeaderboardPlayerPanel.Initialise))]

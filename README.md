@@ -10,7 +10,15 @@ MelonLoader-mod for Bloons TD 6 på Windows. Bygget mot spillet som er installer
 4. Trykk på raden eller **Select**. Velg **Normal** eller **Elite** til høyre. **Rules** viser spillets egen Challenge Rules-skjerm med reglene for den valgte varianten. **Show scoring** viser konkurranseform og antall registreringer. Begge variantene kan spilles uten poengvisning.
 5. Velg **Start** eller **Co-op** i panelet. Hvis du lukker arkivet med et aktivt valg, åpner **Start Boss Challenge** arkivet igjen. **Clear selection** går tilbake til vanlig Boss Challenge. Spillets vanlige lagringsplasser og spørsmål om overskriving gjelder fortsatt.
 
-### Belønninger i 1.1.0
+Fra 1.1.1 vises heltevalget til venstre for **Co-op**, med Double Cash og Fast Track til høyre for **Start** når spillet gjør dem tilgjengelige. Når du lukker **Rules** eller går tilbake fra heltevalget, gjenåpnes arkivet med valgt event, filtre og vanskelighetsgrad.
+
+### Nye bosser
+
+Modden sjekker BTD6 Open Data første gang du åpner **Boss Challenge** og deretter når menyen er åpen og minst 30 minutter har gått. **Refresh** sjekker med én gang. Ved nettfeil eller ufullstendige data prøver modden igjen etter to minutter mens menyen er åpen. Sett `AutoRefresh = false` under `[BossArchive]` i `UserData/MelonPreferences.cfg` for bare manuell oppdatering.
+
+Et event kommer inn etter at det er avsluttet og begge regelsettene er tilgjengelige. Nye oppføringer lagres på PC-en i `BloonsTD6/UserData/BossArchive.json` og leses inn ved neste oppstart, også uten nett. Filen opprettes ved første tillegg. Historikken fra datakilden er begrenset, så det kan bli hull ved lange opphold. En helt ny bosstype eller et nytt kart krever også en spillversjon som støtter det.
+
+### Belønninger
 
 **Rewards** er av som standard. Slå det på før du starter for å få premier når du beseirer hvert bossnivå i et nytt arkivforsøk. Innstillingen lagres på PC-en. Premier kan påvirke den innloggede profilen. Bruk en egen testprofil hvis du vil holde hovedprofilen uendret.
 
@@ -48,7 +56,7 @@ For privat co-op må alle ha samme modversjon og velge samme oppføring og vansk
 
 - [BTD6 Open Data](https://btd6data.com/bosses) leverer historikken og lagrede metadata fra Ninja Kiwi. [Diamondback #9](https://btd6data.com/boss/Diamondback9_mx9p70l0) brukes som kontroll.
 - De eldre datoene og kartene kommer fra nettstedets historikktabell. [Bloons Wiki](https://www.bloonswiki.com/Event_history:Boss_Bloon_Event) er tilleggskilde for 2021–2025. Årssidene er lest som tabeller og omgjort til spillverdier. Phayze #28 manglet kart og er koblet til Streambed etter [denne ukeguiden](https://www.youtube.com/watch?v=JTsALD9Egkk).
-- Arkivet er komprimert i DLL-en. Modden sjekker etter avsluttede events første gang bossmenyen vises. Sett AutoRefresh til false under [BossArchive] i UserData/MelonPreferences.cfg for bare å bruke manuell oppdatering. Nye oppføringer lagres i UserData/BossArchive.json. Nettstedets datagrensesnitt kan endre seg.
+- Grunnarkivet er komprimert i DLL-en. Nettstedets datagrensesnitt kan endre seg.
 - Modden henter grafikk fra det installerte spillet via Mod Helper. Ingen spillgrafikk følger med.
 
 ## Bygg og verifisering

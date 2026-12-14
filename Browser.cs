@@ -22,7 +22,8 @@ internal sealed class Browser
 {
     readonly BossEventScreen screen;
     readonly RectTransform root;
-    RectTransform overlay,panel;
+    RectTransform overlay,panel,actionRow;
+    readonly ArchiveControls controls=new();
     TMP_Text caption;
     readonly string[] bosses=Enum.GetNames<BossType>();
     int category,page,year,boss=-1,pages;
@@ -32,11 +33,10 @@ internal sealed class Browser
     static readonly Color Rim=new Color32(102,184,247,255), Ink=new Color32(22,48,82,255),
         Dark=new Color32(30,69,116,255), Teal=new Color32(15,127,165,255);
     Event preview;
-    bool elite,launching,viewingRules;
+    bool elite,launching;
     static Sprite frame,frameGold;
     string notice;
     public bool Visible=>overlay && overlay.gameObject.activeInHierarchy;
-    public bool ViewingRules=>viewingRules;
     public bool Attached(BossEventScreen s)=>root && screen && s.Pointer==screen.Pointer;
     public Browser(BossEventScreen owner)
     {
@@ -63,7 +63,6 @@ internal sealed class Browser
     public void Tick()
     {
         Fit();
-        if(viewingRules)return;
         var e=ArchiveMod.Selected;
         if(e!=null&&!ArchiveMod.Matches(screen.challengeBossType,screen.selectedMapID)){
             ArchiveMod.ResetSelection();e=null;
@@ -71,13 +70,30 @@ internal sealed class Browser
         string title=e==null?"Boss Archive":e.Title+" · Archive";
         if(caption.text!=title)caption.text=title;
     }
-    public void Dispose(){if(root){root.gameObject.SetActive(false);UObject.Destroy(root.gameObject);}}
-    public void Hide(){
-        if(overlay){overlay.gameObject.SetActive(false);UObject.Destroy(overlay.gameObject);}
-        overlay=panel=null;
+    public void AlignControls(){
+        if(Visible && actionRow && screen && MenuManager.instance &&
+            MenuManager.instance.GetCurrentMenu()?.Pointer==screen.Pointer)controls.Align(screen,actionRow);
+        else controls.Restore();
     }
-    public void Back(){if(!viewingRules)Hide();}
-    public void Returned(){viewingRules=false; if(Visible)Render();}
+    public void Dispose(){
+        controls.Restore();
+        if(root){root.gameObject.SetActive(false);UObject.Destroy(root.gameObject);}
+    }
+    public void Hide(){
+        controls.Restore();
+        if(overlay){overlay.gameObject.SetActive(false);UObject.Destroy(overlay.gameObject);}
+        overlay=panel=actionRow=null;
+    }
+    public void Back()=>Hide();
+    internal sealed record Bookmark(string EventId,int Category,int Year,int Boss,int Page,bool Elite,bool Selected);
+    internal Bookmark Capture()=>new(preview?.id,category,year,boss,page,elite,
+        preview!=null && ArchiveMod.Selected?.id==preview.id);
+    internal void Restore(Bookmark state){
+        category=state.Category; year=state.Year; boss=state.Boss; page=state.Page; elite=state.Elite;
+        preview=ArchiveMod.Events.FirstOrDefault(e=>e.id==state.EventId);
+        if(state.Selected && preview!=null && Available(preview,out var type))Bind(preview,type);
+        if(Visible)Render();else Show();
+    }
     public bool ReviewBeforePlay(){
         if(launching || ArchiveMod.Selected==null || !ArchiveMod.Matches(screen.challengeBossType,screen.selectedMapID))return false;
         preview=ArchiveMod.Selected;
@@ -134,7 +150,6 @@ internal sealed class Browser
         page=next;preview=null;notice=null;Render();
     }
     public void Keyboard(){
-        if(viewingRules)return;
         float wheel=Input.mouseScrollDelta.y;
         if(wheel<0 || Input.GetKeyDown(KeyCode.RightArrow))Page(1);
         else if(wheel>0 || Input.GetKeyDown(KeyCode.LeftArrow))Page(-1);
@@ -184,13 +199,16 @@ internal sealed class Browser
     }
     public void Render()
     {
-        if(!Visible||viewingRules)return;
+        if(!Visible)return;
         if(panel){panel.gameObject.SetActive(false);UObject.Destroy(panel.gameObject);}
         panel=Art(overlay,S.MainBGPanelBlue,0,0,1836,982,true);
+        actionRow=Rect("Archive controls",panel,454,-351,800,94);
         var all=ArchiveMod.Events;
         var group=all.Where(e=>(e.source=="Map only")== (category==1)).ToArray();
         var years=new[]{0}.Concat(group.Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
         var list=Filtered();
+        int index=preview==null?-1:Array.FindIndex(list,e=>e.id==preview.id);
+        if(index>=0)page=index/Size;
         pages=Math.Max(1,(list.Length+Size-1)/Size);
         page=Math.Min(page,pages-1);
         var slice=list.Skip(page*Size).Take(Size).ToArray();
@@ -319,10 +337,12 @@ internal sealed class Browser
         bool collection=ArchiveRewards.CollectionActive;
         for(int tier=1;tier<=5;tier++)Tier(box,e,tier,type,collection);
         Label(box,notice??(enabled?"Once per tier, event and difficulty on this PC":"Enable Rewards to earn the items shown"),
-            0,-237,782,46,23,notice!=null?Coral:enabled?Mint:Pale);
-        ButtonAt(box,S.GreenBtnLong,"Co-op",()=>Play(e,type,true),-181,-307,324,84);
-        ButtonAt(box,S.GreenBtnLong,"Start",()=>Play(e,type,false),181,-307,324,84);
-        Label(box,"Private co-op · Choose the same event and difficulty on each PC",0,-368,791,37,21,Pale);
+            0,-235,782,34,23,notice!=null?Coral:enabled?Mint:Pale);
+        actionRow.SetParent(box,false);
+        actionRow.anchoredPosition=new Vector2(0,-307);
+        ButtonAt(actionRow,S.GreenBtnLong,"Co-op",()=>Play(e,type,true),-121,0,224,80);
+        ButtonAt(actionRow,S.GreenBtnLong,"Start",()=>Play(e,type,false),121,0,224,80);
+        Label(box,"Private co-op · Choose the same event and difficulty on each PC",0,-373,791,30,21,Pale);
     }
 
     void Tier(Transform host,Event e,int tier,BossType type,bool collection)
@@ -390,16 +410,18 @@ internal sealed class Browser
             var dcm=screen.GenerateChallengeDCM();
             var rules=elite?e.elite:e.normal;
             if(rules!=null)ArchiveMod.Apply(dcm,rules);
-            viewingRules=true;
+            ArchiveMod.LeaveForSubmenu(this);
             MenuManager.instance.OpenMenu("ChallengeRulesUI",dcm,false,true);
         }catch(Exception ex){
-            viewingRules=false;notice="Could not open Challenge Rules";
+            ArchiveMod.CancelReturn();
+            if(!Visible)Show();
+            notice="Could not open Challenge Rules";
             MelonLoader.MelonLogger.Warning("[Boss Archive] "+ex.Message);Render();
         }
     }
     void Play(Event e,BossType type,bool coop)
     {
-        if(launching || viewingRules)return;
+        if(launching || !Visible)return;
         if(!Bind(e,type)){Render();return;}
         var button=coop?screen.coopBossChallengeBtn:screen.startBossChallenge;
         if(!button || !button.IsInteractable() || !button.gameObject.activeInHierarchy){
