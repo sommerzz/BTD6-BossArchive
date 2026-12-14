@@ -10,11 +10,11 @@ using Il2CppAssets.Scripts.Models.ServerEvents;
 using Il2CppAssets.Scripts.Unity.UI_New.DailyChallenge;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.Coop;
-using Il2CppAssets.Scripts.Unity.UI_New.ChallengeEditor;
+using Il2CppAssets.Scripts.Unity.UI_New.Popups;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.Menu;
 
-[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.1.1","Local Mods")]
+[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.1.2","Local Mods")]
 [assembly: MelonGame("Ninja Kiwi","BloonsTD6")]
 [assembly: MelonAdditionalDependencies("BloonsTD6 Mod Helper")]
 
@@ -29,9 +29,7 @@ public sealed class ArchiveMod : MelonMod
     internal static string Status="Offline catalog";
     static bool coop;
     static long nextRefresh;
-    static Browser.Bookmark pending;
-    static bool sawSubmenu,returningToChallenge;
-    static int leftFrame;
+    static readonly ArchiveNavigation Navigation=new();
     static IntPtr lobby;
     static MelonPreferences_Entry<bool> autoUpdate;
     internal static MelonPreferences_Entry<bool> Rewards,ShowScoring;
@@ -67,30 +65,34 @@ public sealed class ArchiveMod : MelonMod
             Refresh=null;
             if(Ui?.Visible==true) Ui.Render();
         }
-        if(Ui?.Visible==true)Ui.Keyboard();
+        if(Ui?.Opened!=true && Navigation.Pending==null)return;
+        var manager=MenuManager.instance;
+        if(!manager || manager.IsTransitioning || manager.IsClosingOrOpeningMenu)return;
+        var top=manager.GetCurrentMenu();
+        if(!top)return;
+        if(manager.IsOnlyMainMenuOpen() && top.TryCast<Il2CppAssets.Scripts.Unity.UI_New.Main.MainMenu>()!=null){
+            EndNavigation();
+            ResetSelection();
+            return;
+        }
+        if(Ui?.Opened!=true)return;
+        // Some returns only swap the active panel within the same boss screen.
+        if(!Ui.IsCurrent(top) || !Ui.Visible)SuspendArchive();
+        else if(!HasPopup())Ui.Keyboard();
     }
     public override void OnLateUpdate()=>Ui?.AlignControls();
 
-    // The game can replace the entire BossEventScreen while a sub-menu is open.
-    // Keep only plain data across that transition, never a Unity object.
-    internal static void LeaveForSubmenu(Browser browser)
+    static bool HasPopup()=>PopupScreen.instance && PopupScreen.instance.IsPopupActiveOrLoading();
+    static void SuspendArchive()
     {
-        pending=browser.Capture();
-        sawSubmenu=returningToChallenge=false;
-        leftFrame=Time.frameCount;
-        browser.Hide();
+        if(Ui?.Opened!=true)return;
+        Navigation.Suspend(Ui.Location);
+        Ui.Hide();
     }
-    internal static void CancelReturn()=>pending=null;
-    static bool ReadyForReturn(BossEventScreen screen)
+    static void EndNavigation()
     {
-        var manager=MenuManager.instance;
-        if(!manager || manager.IsTransitioning || screen.inTransitionAnimation)return false;
-        if(manager.GetCurrentMenu()?.Pointer!=screen.Pointer){
-            sawSubmenu=true;
-            return false;
-        }
-        // Also recover if the requested menu was unavailable.
-        return Time.frameCount-leftFrame>1 && (sawSubmenu || Time.frameCount-leftFrame>90);
+        Navigation.Clear();
+        if(Ui?.Opened==true)Ui.Hide();
     }
     internal static void ResetSelection()
     {
@@ -105,24 +107,27 @@ public sealed class ArchiveMod : MelonMod
         static void Postfix(BossEventScreen __instance)
         {
             var screen=__instance;
-            bool resume=pending!=null;
-            if(resume){
-                if(!ReadyForReturn(screen))return;
-                if(screen.bossChallengeObj && !screen.bossChallengeObj.activeInHierarchy && !returningToChallenge){
-                    returningToChallenge=true;
+            if(!screen.bossChallengeObj || !screen.startBossEventBtnTxt || screen.inTransitionAnimation)return;
+            var state=Navigation.Pending;
+            if(state!=null){
+                var manager=MenuManager.instance;
+                if(!manager)return;
+                var step=Navigation.Next(manager.GetCurrentMenu()?.Pointer==screen.Pointer,
+                    manager.IsTransitioning || manager.IsClosingOrOpeningMenu || HasPopup(),
+                    screen.bossChallengeObj.activeInHierarchy);
+                if(step==ArchiveNavigation.Step.Wait)return;
+                if(step==ArchiveNavigation.Step.OpenChallenge){
                     screen.BossChallengeClicked();
                     return;
                 }
             }
-            if(!screen.bossChallengeObj || !screen.bossChallengeObj.activeInHierarchy ||
-                !screen.startBossEventBtnTxt || screen.inTransitionAnimation) return;
+            if(!screen.bossChallengeObj.activeInHierarchy)return;
             if(Ui==null || !Ui.Attached(screen)){
                 Ui?.Dispose();
                 Ui=new Browser(screen);
             }
-            if(resume){
-                var state=pending;
-                CancelReturn();
+            if(state!=null){
+                Navigation.Clear();
                 Ui.Restore(state);
             }
             Ui.Tick();
@@ -132,8 +137,10 @@ public sealed class ArchiveMod : MelonMod
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.OverrideClose))]
     static class Back
     {
-        static bool Prefix(ref bool __result){
-            if(Ui?.Visible!=true)return true;
+        static bool Prefix(BossEventScreen __instance,ref bool __result){
+            var manager=MenuManager.instance;
+            if(Ui?.Visible!=true || !Ui.Attached(__instance) || HasPopup() ||
+                !manager || manager.GetCurrentMenu()?.Pointer!=__instance.Pointer)return true;
             Ui.Back();
             __result=true;
             return false;
@@ -142,24 +149,34 @@ public sealed class ArchiveMod : MelonMod
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.Open))]
     static class Enter
     {
-        static void Prefix(){ResetSelection(); Ui?.Dispose(); Ui=null;}
+        static void Prefix(){SuspendArchive(); ResetSelection(); Ui?.Dispose(); Ui=null;}
+    }
+    // Observe the parent instead of enumerating Rules, Heroes, Co-op, etc.
+    // Native menus can hide, close or destroy their parent on the way in.
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.ReClose))]
+    static class Covered
+    {
+        static void Prefix(BossEventScreen __instance){if(Ui?.Attached(__instance)==true)SuspendArchive();}
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.OnDisable))]
+    static class Disabled
+    {
+        static void Prefix(BossEventScreen __instance){if(Ui?.Attached(__instance)==true)SuspendArchive();}
     }
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.ReOpen))]
-    static class ReturnFromRules
+    static class Uncovered
     {
-        static void Postfix(){if(pending!=null)sawSubmenu=true;}
+        static void Prefix(){SuspendArchive();}
     }
-    [HarmonyPatch(typeof(ChallengeRulesScreen),nameof(ChallengeRulesScreen.Open))]
-    static class ReturnFromRulesPopup
+    [HarmonyPatch(typeof(MenuManager),nameof(MenuManager.GoToMainMenu))]
+    static class Home
     {
-        static void Postfix(){if(pending!=null)sawSubmenu=true;}
+        static void Prefix(){EndNavigation();ResetSelection();}
     }
-    [HarmonyPatch(typeof(CommonForegroundScreen),nameof(CommonForegroundScreen.ChangeHeroButtonClicked))]
-    static class ChangeHero
+    [HarmonyPatch(typeof(InGame),nameof(InGame.Awake))]
+    static class Started
     {
-        static void Prefix(){
-            if(Ui?.Visible==true)LeaveForSubmenu(Ui);
-        }
+        static void Prefix()=>EndNavigation();
     }
     [HarmonyPatch(typeof(LeaderboardPlayerPanel),nameof(LeaderboardPlayerPanel.Initialise))]
     static class LeaderboardFrames
@@ -175,17 +192,17 @@ public sealed class ArchiveMod : MelonMod
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.BossEventClicked))]
     static class Leave
     {
-        static void Prefix(){ResetSelection(); Ui?.Dispose(); Ui=null;}
+        static void Prefix(){SuspendArchive(); ResetSelection(); Ui?.Dispose(); Ui=null;}
     }
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.LoadClicked))]
     static class LoadSave
     {
-        static void Prefix(){ResetSelection();}
+        static void Prefix(){EndNavigation();ResetSelection();}
     }
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.Close))]
     static class Close
     {
-        static void Prefix(){Ui?.Dispose(); Ui=null; if(!coop)ResetSelection();}
+        static void Prefix(){SuspendArchive(); Ui?.Dispose(); Ui=null; if(!coop)ResetSelection();}
     }
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.CoopChallengeClicked))]
     static class Multiplayer
@@ -260,6 +277,7 @@ public sealed class ArchiveMod : MelonMod
         }
         static void Postfix(InGameData __instance,Event __state)
         {
+            if(__state!=null && !coop)EndNavigation();
             var b=__instance.bossData;
             if(__state!=null && b!=null && __state.map==__instance.selectedMap)
                 ArchiveRewards.Begin(__state,b.bossBloon,b.bossEliteMode,__instance.gameEventId);

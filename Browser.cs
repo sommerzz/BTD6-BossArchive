@@ -36,7 +36,9 @@ internal sealed class Browser
     bool elite,launching;
     static Sprite frame,frameGold;
     string notice;
-    public bool Visible=>overlay && overlay.gameObject.activeInHierarchy;
+    public bool Opened {get;private set;}
+    public bool Visible=>Opened && overlay && overlay.gameObject.activeInHierarchy;
+    public bool IsCurrent(GameMenu top)=>screen && top && top.Pointer==screen.Pointer;
     public bool Attached(BossEventScreen s)=>root && screen && s.Pointer==screen.Pointer;
     public Browser(BossEventScreen owner)
     {
@@ -76,22 +78,24 @@ internal sealed class Browser
         else controls.Restore();
     }
     public void Dispose(){
+        Opened=false;
         controls.Restore();
         if(root){root.gameObject.SetActive(false);UObject.Destroy(root.gameObject);}
     }
     public void Hide(){
+        Opened=false;
         controls.Restore();
         if(overlay){overlay.gameObject.SetActive(false);UObject.Destroy(overlay.gameObject);}
         overlay=panel=actionRow=null;
     }
     public void Back()=>Hide();
-    internal sealed record Bookmark(string EventId,int Category,int Year,int Boss,int Page,bool Elite,bool Selected);
-    internal Bookmark Capture()=>new(preview?.id,category,year,boss,page,elite,
-        preview!=null && ArchiveMod.Selected?.id==preview.id);
-    internal void Restore(Bookmark state){
+    internal ArchiveLocation Location {get;private set;}
+    internal void Restore(ArchiveLocation state){
         category=state.Category; year=state.Year; boss=state.Boss; page=state.Page; elite=state.Elite;
-        preview=ArchiveMod.Events.FirstOrDefault(e=>e.id==state.EventId);
-        if(state.Selected && preview!=null && Available(preview,out var type))Bind(preview,type);
+        preview=ArchiveMod.Events.FirstOrDefault(e=>e.id==state.PreviewId);
+        var selected=ArchiveMod.Events.FirstOrDefault(e=>e.id==state.SelectedId);
+        ArchiveMod.ResetSelection();
+        if(selected!=null && Available(selected,out var type))Bind(selected,type,state.SelectedElite);
         if(Visible)Render();else Show();
     }
     public bool ReviewBeforePlay(){
@@ -137,6 +141,7 @@ internal sealed class Browser
         notice=null;
         root.SetAsLastSibling();
         overlay=Rect("Archive shade",root,0,0,6000,3200);
+        Opened=true;
         var shade=overlay.gameObject.AddComponent<Image>();
         shade.color=new Color32(0,18,48,214);
         shade.raycastTarget=true;
@@ -213,6 +218,10 @@ internal sealed class Browser
         page=Math.Min(page,pages-1);
         var slice=list.Skip(page*Size).Take(Size).ToArray();
         preview=slice.FirstOrDefault(e=>e.id==preview?.id)??slice.FirstOrDefault();
+        // Rules and Play temporarily bind the preview to the game. Remember
+        // what the player saw before the click, even if the screen is destroyed.
+        Location=new(preview?.id,category,year,boss,page,elite,
+            ArchiveMod.Selected?.id,screen.IsEliteSelected);
         Label(panel,"Boss Archive",-600,416,550,85,63,Color.white,true);
         ButtonAt(panel,S.BlueBtnLong,year==0?"All years":year.ToString(),()=>{
             year=years[(Array.IndexOf(years,year)+1)%years.Length];Filter();
@@ -386,18 +395,19 @@ internal sealed class Browser
         else if(status<0)Label(card,"!",58,85,31,38,30,Coral);
     }
 
-    bool Bind(Event e,BossType type)
+    bool Bind(Event e,BossType type,bool? difficulty=null)
     {
         if(!screen || screen.inTransitionAnimation)return false;
+        bool hard=difficulty??elite;
         ArchiveMod.ResetSelection();
-        if(screen.IsEliteSelected!=elite)screen.SetEliteMode(elite);
+        if(screen.IsEliteSelected!=hard)screen.SetEliteMode(hard);
         if(screen.challengeBossType!=type)screen.SelectBoss(type);
         if(screen.selectedMapID!=e.map)screen.RecieveMapInfo(e.map);
         else{
             screen.GetChallengeSave(false);
             screen.SetSavedGameButtons();
         }
-        if(screen.selectedMapID!=e.map || screen.challengeBossType!=type || screen.IsEliteSelected!=elite){
+        if(screen.selectedMapID!=e.map || screen.challengeBossType!=type || screen.IsEliteSelected!=hard){
             notice="Map or difficulty unavailable";return false;
         }
         ArchiveMod.Selected=e;
@@ -410,11 +420,8 @@ internal sealed class Browser
             var dcm=screen.GenerateChallengeDCM();
             var rules=elite?e.elite:e.normal;
             if(rules!=null)ArchiveMod.Apply(dcm,rules);
-            ArchiveMod.LeaveForSubmenu(this);
             MenuManager.instance.OpenMenu("ChallengeRulesUI",dcm,false,true);
         }catch(Exception ex){
-            ArchiveMod.CancelReturn();
-            if(!Visible)Show();
             notice="Could not open Challenge Rules";
             MelonLoader.MelonLogger.Warning("[Boss Archive] "+ex.Message);Render();
         }
@@ -430,7 +437,8 @@ internal sealed class Browser
         }
         launching=true;
         try{
-            Hide();
+            // Keep this view underneath connection dialogs and overwrite prompts.
+            // Only a real menu transition or a started match should dismiss it.
             if(coop)screen.CoopChallengeClicked();
             else screen.StartChallengeClicked();
         }finally{launching=false;}

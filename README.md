@@ -10,7 +10,9 @@ MelonLoader-mod for Bloons TD 6 på Windows. Bygget mot spillet som er installer
 4. Trykk på raden eller **Select**. Velg **Normal** eller **Elite** til høyre. **Rules** viser spillets egen Challenge Rules-skjerm med reglene for den valgte varianten. **Show scoring** viser konkurranseform og antall registreringer. Begge variantene kan spilles uten poengvisning.
 5. Velg **Start** eller **Co-op** i panelet. Hvis du lukker arkivet med et aktivt valg, åpner **Start Boss Challenge** arkivet igjen. **Clear selection** går tilbake til vanlig Boss Challenge. Spillets vanlige lagringsplasser og spørsmål om overskriving gjelder fortsatt.
 
-Fra 1.1.1 vises heltevalget til venstre for **Co-op**, med Double Cash og Fast Track til høyre for **Start** når spillet gjør dem tilgjengelige. Når du lukker **Rules** eller går tilbake fra heltevalget, gjenåpnes arkivet med valgt event, filtre og vanskelighetsgrad.
+Heltevalget ligger til venstre for **Co-op**, med Double Cash og Fast Track til høyre for **Start** når spillet gjør dem tilgjengelige.
+
+Fra 1.1.2 husker arkivet hvor du var når du åpner en undermeny. Bruk **Back** for å gå tilbake gjennom spillets menyer. Når du forlater den siste undermenyen, vises arkivet med samme side, filtre, boss og vanskelighetsgrad. Avbryter du en dialog om overskriving, blir du i arkivet. Starter du en kamp eller går til spillets hovedmeny, slettes returpunktet.
 
 ### Nye bosser
 

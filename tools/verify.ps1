@@ -6,6 +6,40 @@ $assembly=[Reflection.Assembly]::LoadFrom($binary)
 $catalog=$assembly.GetType('BossArchive.Catalog',$true)
 $catalog.GetField('FileName').SetValue($null,(Join-Path $root 'bin\test-cache.json'))
 $events=$catalog.GetMethod('Load').Invoke($null,$null)
+$navType=$assembly.GetType('BossArchive.ArchiveNavigation',$true)
+$locationType=$assembly.GetType('BossArchive.ArchiveLocation',$true)
+$nav=[Activator]::CreateInstance($navType,$true)
+$view=[Activator]::CreateInstance($locationType,[object[]]@('preview',0,2025,3,4,$true,'selected',$false))
+$child=[Activator]::CreateInstance($locationType,[object[]]@('other',1,0,-1,0,$false,$null,$false))
+function Assert-ArchiveStep([bool]$top,[bool]$busy,[bool]$visible,[string]$expected){
+    $actual=$navType.GetMethod('Next').Invoke($nav,@($top,$busy,$visible)).ToString()
+    if($actual -ne $expected){throw "Archive navigation expected $expected, got $actual"}
+}
+# A dialog over an open archive does not add a navigation level.
+Assert-ArchiveStep $true $true $true None
+Assert-ArchiveStep $true $false $true None
+$navType.GetMethod('Suspend').Invoke($nav,(,$view))
+Assert-ArchiveStep $false $false $true Wait
+$navType.GetMethod('Suspend').Invoke($nav,(,$child))
+Assert-ArchiveStep $false $false $false Wait
+Assert-ArchiveStep $true $true $false Wait
+Assert-ArchiveStep $true $false $false OpenChallenge
+Assert-ArchiveStep $true $false $false Wait
+Assert-ArchiveStep $true $true $true Wait
+Assert-ArchiveStep $true $false $true Restore
+if(![object]::ReferenceEquals($view,$nav.Pending)){throw 'Nested menu changed the archive location'}
+$navType.GetMethod('Clear').Invoke($nav,$null)
+Assert-ArchiveStep $true $false $true None
+# Direct return, then a new visit interrupted by a match or the main menu.
+$navType.GetMethod('Suspend').Invoke($nav,(,$child))
+Assert-ArchiveStep $true $false $true Restore
+$navType.GetMethod('Clear').Invoke($nav,$null)
+$navType.GetMethod('Suspend').Invoke($nav,(,$view))
+Assert-ArchiveStep $true $false $false OpenChallenge
+$navType.GetMethod('Clear').Invoke($nav,$null)
+Assert-ArchiveStep $true $false $false None
+Assert-ArchiveStep $true $false $true None
+'Archive return state verified'
 $planType=$assembly.GetType('BossArchive.RewardPlan',$true)
 $ledger=$assembly.GetType('BossArchive.ClaimLedger',$true)
 $fixture=Join-Path $root ('bin\test-claims-'+[guid]::NewGuid().ToString('N'))
