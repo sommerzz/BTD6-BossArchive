@@ -18,7 +18,7 @@ Restart the game and open **Events → Boss Challenge → Boss Archive**. Look f
 ## Play an archived event
 
 1. Open **Bosses** for events with archived or reconstructed rules. Choose **Map only** to play the original boss and map with standard rules.
-2. Filter by year and boss. Use the mouse wheel or arrows to change pages.
+2. Filter by year and boss. Turn the mouse wheel two notches to change pages. Rapid scrolling is limited to one page every 320 ms. The on-screen arrows and arrow keys respond immediately.
 3. Click an event row or its blue **i** button to open the event page. To see scoring methods and entry counts in the list, enable **Show scoring**.
 4. Choose **Normal** or **Elite** and review the five reward tiers. **Rules** shows the selected difficulty's restrictions and modifiers. The game's hero selector, Double Cash, and Fast Track controls stay in their usual positions when available.
 5. Choose **Start** or **Co-op**. Regular save slots and overwrite prompts apply. Canceling an overwrite prompt keeps the archive open.
@@ -36,6 +36,8 @@ The catalog has passed automated checks. Gameplay and private co-op still need i
 ## Optional rewards
 
 **Rewards is off by default.** Turn it on before starting a new run to earn rewards as you defeat each boss tier. The setting is saved locally. Rewards can change your signed-in profile, so use a separate test profile if you want to keep your main profile unchanged.
+
+In solo runs, the first four tiers show the earned items on the game's boss reward screen. Select **Play On** to continue. Tier 5 and private co-op use a brief banner so the victory screen and other players can continue. Replaying a previously rewarded tier shows **Already claimed**. Closing a notification never grants a second reward.
 
 The archive lacks a complete weekly reward history. It uses a [standard boss event reward schedule](https://bloons.fandom.com/wiki/Boss_Bloon#BTD6_(Boss_Bloon_Event)). MM stands for Monkey Money. Each Insta-Monkey is drawn at random from the indicated tier.
 

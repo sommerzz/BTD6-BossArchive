@@ -5,6 +5,15 @@ using System.Security.Cryptography;
 
 namespace BossArchive;
 
+// Per-run notifications are independent of the permanent claim ledger.
+internal sealed class TierNotices
+{
+    readonly System.Collections.Generic.HashSet<int> seen=new();
+    public bool First(int tier)=>tier is >=1 and <=5 && seen.Add(tier);
+    public static bool UsePlayOn(int tier,bool coop,bool awarded)=>
+        awarded && !coop && tier is >=1 and <5;
+}
+
 // Standard event completion rewards. Keep the UI and grant path on the same table.
 internal sealed record RewardPlan(int Money,int Trophies,string Power,int Insta,bool Badge,int Collection)
 {

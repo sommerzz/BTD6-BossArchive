@@ -84,6 +84,44 @@ $navType.GetMethod('Clear').Invoke($nav,$null)
 Assert-ArchiveStep $true $false $false None
 Assert-ArchiveStep $true $false $true None
 'Archive return state verified'
+$wheelType=$assembly.GetType('BossArchive.WheelPaging',$true)
+$wheel=[Activator]::CreateInstance($wheelType,$true)
+function Assert-WheelStep([single]$delta,[long]$time,[int]$expected){
+    $result=$wheelType.GetMethod('Read').Invoke($wheel,@($delta,$time))
+    if($result -ne $expected){throw "Wheel input $delta at $time ms returned $result instead of $expected"}
+}
+Assert-WheelStep -1 1000 0
+Assert-WheelStep -1 1100 1
+Assert-WheelStep -120 1140 0
+Assert-WheelStep -10 1419 0
+Assert-WheelStep 0 1420 0
+Assert-WheelStep 120 1420 -1
+Assert-WheelStep 0.5 1800 0
+Assert-WheelStep 0.5 1820 0
+Assert-WheelStep 0.5 1840 0
+Assert-WheelStep 0.5 1860 -1
+Assert-WheelStep 1 2400 0
+Assert-WheelStep -1 2470 0
+Assert-WheelStep -1 3300 0
+$wheelType.GetMethod('Reset').Invoke($wheel,$null)
+Assert-WheelStep -1 3350 0
+Assert-WheelStep -1 3400 1
+'Wheel speed, fractional input, direction changes and idle reset verified'
+$noticeType=$assembly.GetType('BossArchive.TierNotices',$true)
+foreach($attempt in 1..2){
+    $notices=[Activator]::CreateInstance($noticeType,$true)
+    foreach($tier in 1..5){
+        $first=$noticeType.GetMethod('First')
+        if(!$first.Invoke($notices,@($tier)) -or $first.Invoke($notices,@($tier))){throw 'Wrong tier notification count'}
+        foreach($coop in $false,$true){
+            foreach($paid in $false,$true){
+                $popup=$noticeType.GetMethod('UsePlayOn').Invoke($null,@($tier,$coop,$paid))
+                if($popup -ne ($paid -and !$coop -and $tier -lt 5)){throw "Unexpected Play On at tier $tier"}
+            }
+        }
+    }
+}
+'Tier notifications, duplicate callbacks and replay behavior verified'
 $planType=$assembly.GetType('BossArchive.RewardPlan',$true)
 $ledger=$assembly.GetType('BossArchive.ClaimLedger',$true)
 $fixture=Join-Path $root ('bin\test-claims-'+[guid]::NewGuid().ToString('N'))

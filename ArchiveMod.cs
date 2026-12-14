@@ -53,6 +53,7 @@ public sealed class ArchiveMod : MelonMod
     }
     public override void OnUpdate()
     {
+        TierRewardView.Tick();
         if(Refresh?.IsCompleted==true){
             if(Refresh.IsCompletedSuccessfully){
                 Events=Refresh.Result;

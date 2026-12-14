@@ -24,6 +24,7 @@ internal sealed class Browser
     readonly RectTransform root;
     RectTransform overlay,panel;
     ArchiveView view;
+    readonly WheelPaging wheel=new();
     TMP_Text caption;
     readonly string[] bosses=Enum.GetNames<BossType>();
     int category,page,year,boss=-1,pages;
@@ -78,6 +79,7 @@ internal sealed class Browser
     }
     public void Hide(){
         Opened=false;
+        wheel.Reset();
         view=ArchiveView.List;
         if(overlay){overlay.gameObject.SetActive(false);UObject.Destroy(overlay.gameObject);}
         overlay=panel=null;
@@ -149,7 +151,7 @@ internal sealed class Browser
         Render();
     }
     void Tab(int t){category=t;page=year=0;boss=-1;Filter();}
-    void Filter(){preview=null;page=0;notice=null;Render();}
+    void Filter(){wheel.Reset();preview=null;page=0;notice=null;Render();}
     void Page(int delta){
         int next=Math.Clamp(page+delta,0,pages-1);
         if(next==page)return;
@@ -157,9 +159,10 @@ internal sealed class Browser
     }
     public void Keyboard(){
         if(view!=ArchiveView.List)return;
-        float wheel=Input.mouseScrollDelta.y;
-        if(wheel<0 || Input.GetKeyDown(KeyCode.RightArrow))Page(1);
-        else if(wheel>0 || Input.GetKeyDown(KeyCode.LeftArrow))Page(-1);
+        if(Input.GetKeyDown(KeyCode.RightArrow)){wheel.Reset();Page(1);return;}
+        if(Input.GetKeyDown(KeyCode.LeftArrow)){wheel.Reset();Page(-1);return;}
+        var turn=wheel.Read(Input.mouseScrollDelta.y,Environment.TickCount64);
+        if(turn!=0)Page(turn);
     }
     static RectTransform Tint(Transform parent,float x,float y,float w,float h,Color color)
     {
@@ -302,6 +305,7 @@ internal sealed class Browser
         }else Label(row,Source(e),458,0,249,46,28,SourceColor(e));
         if(!playable){Label(row,"Unavailable",646,0,111,60,18,Coral);return;}
         void Inspect(){
+            wheel.Reset();
             preview=e;
             notice=null;
             view=ArchiveView.Event;
@@ -455,7 +459,7 @@ internal sealed class Browser
         }finally{launching=false;}
     }
 
-    static RectTransform Rect(string name,Transform parent,float x,float y,float width,float height)
+    internal static RectTransform Rect(string name,Transform parent,float x,float y,float width,float height)
     {
         var obj=new GameObject(name,Il2CppType.Of<RectTransform>());
         var t=obj.GetComponent<RectTransform>();
@@ -465,7 +469,7 @@ internal sealed class Browser
         t.anchoredPosition=new Vector2(x,y); t.sizeDelta=new Vector2(width,height);
         return t;
     }
-    static RectTransform Art(Transform parent,string sprite,float x,float y,float w,float h,bool sliced=false)
+    internal static RectTransform Art(Transform parent,string sprite,float x,float y,float w,float h,bool sliced=false)
     {
         var t=Rect("Art",parent,x,y,w,h);
         var img=t.gameObject.AddComponent<Image>();

@@ -24,9 +24,15 @@ internal static class ArchiveRewards
             catch(Exception){return false;}
         }
     }
-    sealed record Attempt(string User,Event Event,BossType Boss,bool Elite,string GameEvent,bool Collection);
+    sealed record Attempt(string User,Event Event,BossType Boss,bool Elite,string GameEvent,bool Collection)
+    {
+        public readonly TierNotices Notices=new();
+    }
     static Attempt current;
-    public static void Reset()=>current=null;
+    public static void Reset(){
+        current=null;
+        TierRewardView.Reset();
+    }
     public static int Status(Event e,bool elite,int tier)
     {
         var profile=Profile;
@@ -87,7 +93,12 @@ internal static class ArchiveRewards
                     data.gameEventId!=run.GameEvent || data.selectedMap!=run.Event.map ||
                     data.bossData.bossBloon!=run.Boss || data.bossData.bossEliteMode!=run.Elite)return;
                 var key=ClaimLedger.Key(run.User,run.Event.id,run.Elite,tier);
-                if(ClaimLedger.Status(DirectoryPath,key)!=0)return;
+                int status=ClaimLedger.Status(DirectoryPath,key);
+                if(status!=0){
+                    if(status==1 && run.Notices.First(tier))
+                        TierRewardView.Show(__instance,tier,null);
+                    return;
+                }
                 var plan=RewardPlan.For(tier,run.Elite,run.Collection && CollectionActive);
                 var loot=Build(plan,run.Boss,run.Elite);
                 if(loot==null || loot.Count==0 || !ClaimLedger.Reserve(DirectoryPath,key))return;
@@ -96,6 +107,7 @@ internal static class ArchiveRewards
                 __instance.Player.Save();
                 ClaimLedger.Complete(DirectoryPath,key);
                 MelonLogger.Msg($"[Boss Archive] {run.Event.id} elite={run.Elite} tier {tier} reward applied.");
+                if(run.Notices.First(tier))TierRewardView.Show(__instance,tier,loot);
             }catch(Exception ex){MelonLogger.Warning($"[Boss Archive] Tier {tier} reward error: {ex.Message}");}
         }
     }
