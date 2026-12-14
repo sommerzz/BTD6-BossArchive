@@ -1,0 +1,220 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using HarmonyLib;
+using MelonLoader;
+using UnityEngine;
+using Il2CppAssets.Scripts.Data;
+using Il2CppAssets.Scripts.Data.Boss;
+using Il2CppAssets.Scripts.Models.ServerEvents;
+using Il2CppAssets.Scripts.Unity.UI_New.DailyChallenge;
+using Il2CppAssets.Scripts.Unity.UI_New.InGame;
+using Il2CppAssets.Scripts.Unity.UI_New.Coop;
+
+[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.0.0","Local Mods")]
+[assembly: MelonGame("Ninja Kiwi","BloonsTD6")]
+[assembly: MelonAdditionalDependencies("BloonsTD6 Mod Helper")]
+
+namespace BossArchive;
+
+public sealed class ArchiveMod : MelonMod
+{
+    internal static Event Selected;
+    internal static Event[] Events;
+    internal static Browser Ui;
+    internal static Task<Event[]> Refresh;
+    internal static string Status="Offline catalog";
+    static bool attempted,coop;
+    static IntPtr lobby;
+    static MelonPreferences_Entry<bool> autoUpdate;
+
+    public override void OnInitializeMelon()
+    {
+        Catalog.FileName=System.IO.Path.Combine(MelonLoader.Utils.MelonEnvironment.UserDataDirectory,"BossArchive.json");
+        autoUpdate=MelonPreferences.CreateCategory("BossArchive").CreateEntry("AutoRefresh",true);
+        Events=Catalog.Load();
+        LoggerInstance.Msg($"Loaded {Events.Length} past boss events");
+    }
+    internal static void UpdateList()
+    {
+        if(Refresh!=null)return;
+        attempted=true;
+        Status="Checking for new events...";
+        Refresh=Task.Run(()=>Catalog.Refresh(Events));
+    }
+    public override void OnUpdate()
+    {
+        if(Refresh?.IsCompleted==true){
+            if(Refresh.IsCompletedSuccessfully){
+                Events=Refresh.Result;
+                Status="Up to date";
+            }else{
+                Status="Offline catalog";
+                LoggerInstance.Warning("Refresh: "+Refresh.Exception?.GetBaseException().Message);
+            }
+            Refresh=null;
+            if(Ui?.Visible==true) Ui.Render();
+        }
+        if(Ui?.Visible==true)Ui.Keyboard();
+    }
+    internal static void ResetSelection()
+    {
+        Selected=null;
+        coop=false;
+        lobby=IntPtr.Zero;
+    }
+
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.Update))]
+    static class Menu
+    {
+        static void Postfix(BossEventScreen __instance)
+        {
+            var screen=__instance;
+            if(!screen.bossChallengeObj || !screen.bossChallengeObj.activeInHierarchy ||
+                !screen.startBossEventBtnTxt || screen.inTransitionAnimation) return;
+            if(Ui==null || !Ui.Attached(screen)){
+                Ui?.Dispose();
+                Ui=new Browser(screen);
+            }
+            Ui.Tick();
+            if(!attempted && autoUpdate.Value)UpdateList();
+        }
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.OverrideClose))]
+    static class Back
+    {
+        static bool Prefix(ref bool __result){
+            if(Ui?.Visible!=true)return true;
+            Ui.Back();
+            __result=true;
+            return false;
+        }
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.Open))]
+    static class Enter
+    {
+        static void Prefix(){ResetSelection(); Ui?.Dispose(); Ui=null;}
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.BossEventClicked))]
+    static class Leave
+    {
+        static void Prefix(){ResetSelection(); Ui?.Dispose(); Ui=null;}
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.LoadClicked))]
+    static class LoadSave
+    {
+        static void Prefix(){ResetSelection();}
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.Close))]
+    static class Close
+    {
+        static void Prefix(){Ui?.Dispose(); Ui=null; if(!coop)ResetSelection();}
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.CoopChallengeClicked))]
+    static class Multiplayer
+    {
+        static void Prefix(BossEventScreen __instance){
+            coop=Selected!=null && Matches(__instance.challengeBossType,__instance.selectedMapID);
+        }
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.CouchCoopClicked))]
+    static class Couch
+    {
+        static void Prefix(){coop=Selected!=null;}
+    }
+    [HarmonyPatch(typeof(BossEventCoopScreen),nameof(BossEventCoopScreen.Open))]
+    static class PrivateLobby
+    {
+        static ButtonState previous;
+        sealed record ButtonState(UnityEngine.UI.Button Button,bool Interactable);
+        static void Postfix(BossEventCoopScreen __instance){
+            if(coop && Selected!=null && __instance.bossChallengeData!=null && __instance.quickGameBtn){
+                previous=new(__instance.quickGameBtn,__instance.quickGameBtn.interactable);
+                __instance.quickGameBtn.interactable=false;
+            }
+        }
+        internal static void Restore(){
+            if(previous!=null && previous.Button)previous.Button.interactable=previous.Interactable;
+            previous=null;
+        }
+    }
+    [HarmonyPatch(typeof(BossEventCoopScreen),nameof(BossEventCoopScreen.Close))]
+    static class CloseCoop
+    {
+        static void Prefix()=>PrivateLobby.Restore();
+    }
+    [HarmonyPatch(typeof(BossEventCoopScreen),nameof(BossEventCoopScreen.QuickGameClicked))]
+    static class QuickPlay
+    {
+        static bool Prefix(BossEventCoopScreen __instance)=>!coop || Selected==null || __instance.bossChallengeData==null;
+    }
+    [HarmonyPatch(typeof(CoopLobbyScreen),nameof(CoopLobbyScreen.SetupBossChallenge))]
+    static class Lobby
+    {
+        static void Prefix(CoopLobbyScreen __instance)
+        {
+            if(!coop||Selected==null)return;
+            if(lobby!=IntPtr.Zero && lobby!=__instance.Pointer){ResetSelection();return;}
+            lobby=__instance.Pointer;
+            var settings=__instance.bossChallengeMenuData;
+            if(settings!=null && !Matches(settings.boss,settings.map))ResetSelection();
+        }
+    }
+    internal static bool Matches(BossType boss,string map) => Selected!=null && Selected.map==map &&
+        string.Equals(Selected.boss,boss.ToString(),StringComparison.OrdinalIgnoreCase);
+
+    // This is the local Boss Challenge path shared by solo and the lobby.
+    // Never patch SetupBoss, server events, matchmaking data or leaderboard requests.
+    [HarmonyPatch(typeof(InGameData),nameof(InGameData.SetupBossChallenge))]
+    static class Setup
+    {
+        static void Prefix(BossType __1,bool __2,DailyChallengeModel __4,ref LeaderboardScoringType __5)
+        {
+            if(__4==null || !Matches(__1,__4.map) || (Ui==null && !coop))return;
+            var e=Selected;
+            var rules=__2?e.elite:e.normal;
+            if(rules==null)return;
+            Apply(__4,rules);
+            if(Enum.TryParse<LeaderboardScoringType>(__2?e.es:e.ns,out var score))__5=score;
+            MelonLogger.Msg($"[Boss Archive] {e.id} {__4.map} elite={__2} source={e.source} cash={__4.startRules.cash}");
+        }
+    }
+
+    static void Apply(DailyChallengeModel d,Rules r)
+    {
+        d.difficulty=r.difficulty;
+        if(r.mode!="Standard")d.mode=r.mode;
+        else if(d.mode=="Medium" || d.mode=="Easy" || d.mode=="Hard")d.mode=r.difficulty;
+        var start=d.startRules;
+        start.cash=r.startingCash; start.lives=r.lives; start.maxLives=r.maxLives;
+        start.round=r.startRound; start.endRound=r.endRound;
+        d.disableMK=r.disableMK; d.disableSelling=r.disableSelling;
+        d.disablePowers=r.disablePowers; d.disableInstas=r.disableInstas;
+        d.disableDoubleCash=r.disableDoubleCash; d.noContinues=r.noContinues;
+        d.maxTowers=r.maxTowers; d.maxParagons=r.maxParagons;
+        d.removeableCostMultiplier=r.removeableCostMultiplier;
+        d.abilityCooldownReductionMultiplier=r.abilityCooldownReductionMultiplier;
+        var b=r._bloonModifiers;
+        d.bloonModifiers=new BloonModifiers {
+            speedMultiplier=b.speedMultiplier, moabSpeedMultiplier=b.moabSpeedMultiplier,
+            bossSpeedMultiplier=b.bossSpeedMultiplier, regrowRateMultiplier=b.regrowRateMultiplier,
+            allCamo=b.allCamo, allRegen=b.allRegen, allFortified=b.allFortified,
+            healthMultipliers=new BloonHealthMultipliers {bloons=b.healthMultipliers.bloons,
+                moabs=b.healthMultipliers.moabs,boss=b.healthMultipliers.boss}
+        };
+        // Boss Challenge already supplies its boss set. Only substitute a special set.
+        var custom=r.roundSets?.Where(x=>x!="default").ToArray();
+        if(custom?.Length>0 && custom.Any(x=>x=="chimpsboss" || x=="chimpsbloonarius")){
+            d.roundSets.Clear();
+            foreach(string set in custom)d.roundSets.Add(set);
+        }
+        var list=new Il2CppSystem.Collections.Generic.List<TowerData>();
+        foreach(var t in r._towers)
+            list.Add(new TowerData{tower=t.tower,isHero=t.isHero,max=t.max,restrictParagon=t.restrictParagon,
+                path1NumBlockedTiers=t.path1NumBlockedTiers,path2NumBlockedTiers=t.path2NumBlockedTiers,
+                path3NumBlockedTiers=t.path3NumBlockedTiers});
+        d.towers=list;
+        d.validatedTowerSet=false;
+        d.ValidateTowerSet();
+    }
+}
