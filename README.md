@@ -7,18 +7,36 @@ MelonLoader-mod for Bloons TD 6 på Windows. Bygget mot spillet som er installer
 1. Legg BossArchive.dll i BloonsTD6/Mods sammen med Btd6ModHelper.dll og start spillet på nytt.
 2. Gå til **Events → Boss Challenge → Boss Archive**. Knappen ligger øverst til venstre for midten av skjermen.
 3. Velg en kategori. Knappene for år og boss blar gjennom filtrene. Bruk musehjulet eller pilene for å bytte side.
-4. Trykk på raden for å se reglene eller **Select** for å velge med én gang. Du kommer tilbake til den vanlige Boss Challenge-skjermen.
-5. Velg Normal eller Elite og start et nytt forsøk. Spillets vanlige lagringsplasser og spørsmål om overskriving gjelder fortsatt. «Clear selection» tømmer arkivvalget.
+4. Trykk på raden eller **Select**. Velg **Normal** eller **Elite** til høyre. **Rules** viser spillets egen Challenge Rules-skjerm med reglene for den valgte varianten. **Show scoring** viser konkurranseform og antall registreringer. Begge variantene kan spilles uten poengvisning.
+5. Velg **Start** eller **Co-op** i panelet. Hvis du lukker arkivet med et aktivt valg, åpner **Start Boss Challenge** arkivet igjen. **Clear selection** går tilbake til vanlig Boss Challenge. Spillets vanlige lagringsplasser og spørsmål om overskriving gjelder fortsatt.
+
+### Belønninger i 1.1.0
+
+**Rewards** er av som standard. Slå det på før du starter for å få premier når du beseirer hvert bossnivå i et nytt arkivforsøk. Innstillingen lagres på PC-en. Premier kan påvirke den innloggede profilen. Bruk en egen testprofil hvis du vil holde hovedprofilen uendret.
+
+Arkivet har ingen komplett historisk premieliste per uke. Tabellen følger [vanlige premier for Boss Bloon Event](https://bloons.fandom.com/wiki/Boss_Bloon#BTD6_(Boss_Bloon_Event)). MM betyr Monkey Money. Et Insta-tårn trekkes tilfeldig fra angitt nivå.
+
+| Nivå | Normal | Elite |
+| --- | --- | --- |
+| 1 | 50 MM | 100 MM |
+| 2 | 50 MM | 100 MM |
+| 3 | 75 MM, MOAB Mine | 150 MM, 5 pokaler, Cash Drop |
+| 4 | 100 MM, 5 pokaler, Banana Farmer, T2 Insta | 200 MM, 15 pokaler, Super Monkey Storm, T3 Insta |
+| 5 | 125 MM, 25 pokaler, Tech Bot, T3 Insta, medalje | 250 MM, 50 pokaler, Monkey Boost, T4 Insta, elitemedalje |
+
+Når et Collection Event er aktivt ved start og på nivå 5, legges 35 eller 70 samleobjekter til. Modden bruker spillets belønningssystem. Den sender ingen historiske poeng og gir ingen plasseringspremier. Spilltjenesten avgjør om pokaler og andre nettbaserte premier blir registrert.
+
+Modden registrerer utdelinger lokalt i `UserData/BossArchiveClaims` per profil, event, vanskelighetsgrad og nivå. Et grønt merke viser at modden har behandlet nivået. Et utropstegn betyr at utdelingen ble avbrutt og ikke gjentas automatisk. Registreringene synkroniseres ikke mellom maskiner. Lasting av en tidligere lagret Boss Challenge gjenoppretter ikke arkivvalget.
 
 ### Hvilke regler følger med?
 
-| Fane | Antall ved bygging | Grunnlag |
+| Fane og merke | Antall ved bygging | Grunnlag |
 | --- | ---: | --- |
-| Event rules | 19 | Første fane. BTD6 Open Data har egne metadata for både Normal og Elite. |
-| Recreated | 232 | Rekonstruksjoner fra Bloons Wiki. Tårn, oppgraderinger, økonomi og modifikatorer der dataene finnes. Spesialrunder og enkelte regler kan avvike. |
+| Bosses · Event rules | 19 | Vises først. BTD6 Open Data har egne metadata for både Normal og Elite. |
+| Bosses · Recreated | 232 | Rekonstruksjoner fra Bloons Wiki. Tårn, oppgraderinger, økonomi og modifikatorer der dataene finnes. Spesialrunder og enkelte regler kan avvike. |
 | Map only | 35 | Boss og kart med vanlige Boss Challenge-regler. Ingen ukespesifikke modifikatorer. |
 
-Arkivet bruker lokal tid og summerer antall registrerte poengsummer for Normal og Elite. Manglende tall markeres som ukjente. Spillet bruker dagens balanse, helter og bossmekanikk. Modden oppretter lokale Boss Challenges. Tidligere rangeringer og ukepremier kan ikke hentes gjennom arkivet.
+Arkivet bruker lokal tid og summerer antall registrerte poengsummer for Normal og Elite der tallene finnes. Spillet bruker dagens balanse, helter og bossmekanikk. Modden oppretter lokale Boss Challenges. Rammene hentes fra innlastede topplister. Når disse ikke er i minnet, bruker modden avrundede rammer fra spillets øvrige menyer.
 
 Fra versjon 1.0.1 tolkes 0 i wikiens oppgraderingsgrenser som en sti uten egen grense. For eksempel gir 0-2-0 på Banana Farm i Resort-eventet 4. januar 2025 grensene 5-2-5. De vanlige reglene for kombinasjon av oppgraderinger gjelder fortsatt. Tårn med et maksimalt antall beholder også denne grensen.
 

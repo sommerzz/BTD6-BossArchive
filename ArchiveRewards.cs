@@ -1,0 +1,102 @@
+using System;
+using System.IO;
+using HarmonyLib;
+using MelonLoader;
+using Il2CppAssets.Scripts.Data;
+using Il2CppAssets.Scripts.Data.Boss;
+using Il2CppAssets.Scripts.Models;
+using Il2CppAssets.Scripts.Models.Store;
+using Il2CppAssets.Scripts.Models.Store.Loot;
+using Il2CppAssets.Scripts.Models.TowerSets;
+using Il2CppAssets.Scripts.Unity;
+using Il2CppAssets.Scripts.Unity.CollectionEvent;
+using Il2CppAssets.Scripts.Unity.UI_New.InGame;
+
+namespace BossArchive;
+
+internal static class ArchiveRewards
+{
+    static string DirectoryPath=>Path.Combine(MelonLoader.Utils.MelonEnvironment.UserDataDirectory,"BossArchiveClaims");
+    static string Profile=>Game.Player?.ID;
+    public static bool CollectionActive {
+        get{
+            try{return CollectionEventDataHelper.instance?.IsEventActive()==true;}
+            catch(Exception){return false;}
+        }
+    }
+    sealed record Attempt(string User,Event Event,BossType Boss,bool Elite,string GameEvent,bool Collection);
+    static Attempt current;
+    public static void Reset()=>current=null;
+    public static int Status(Event e,bool elite,int tier)
+    {
+        var profile=Profile;
+        return string.IsNullOrWhiteSpace(profile)?0:ClaimLedger.Status(DirectoryPath,ClaimLedger.Key(profile,e.id,elite,tier));
+    }
+    public static void Begin(Event e,BossType boss,bool elite,string gameEvent)
+    {
+        if(!ArchiveMod.Rewards.Value)return;
+        try{
+            var user=Profile;
+            if(string.IsNullOrWhiteSpace(user)){
+                MelonLogger.Warning("[Boss Archive] No player ID. Rewards disabled for this game.");
+                return;
+            }
+            current=new(user,e,boss,elite,gameEvent,CollectionActive);
+        }catch(Exception ex){MelonLogger.Warning("[Boss Archive] Rewards unavailable: "+ex.Message);}
+    }
+    static LootSet Build(RewardPlan plan,BossType boss,bool elite)
+    {
+        var loot=new LootSet();
+        loot.Add(new MonkeyMoneyLoot(plan.Money));
+        if(plan.Trophies>0)loot.AddTrophies(plan.Trophies);
+        if(plan.Power!=null){
+            string id=null;
+            foreach(var power in Game.instance.model.powers){
+                if(string.Equals(power.PowerId,plan.Power,StringComparison.OrdinalIgnoreCase)){
+                    id=power.PowerId;
+                    break;
+                }
+            }
+            if(id==null)throw new InvalidOperationException("Missing power "+plan.Power);
+            loot.AddPower(id,1);
+        }
+        if(plan.Insta>0)loot.AddRandomInstaMonkey(null,plan.Insta,1,TowerSet.None);
+        if(plan.Badge)loot.AddBossBadges(boss,elite,1,GameData.Instance.bosses.GetBossData(boss).LocsKey);
+        if(plan.Collection>0)loot.AddCollectionEventItem(plan.Collection);
+        return loot.Convert(null);
+    }
+
+    [HarmonyPatch(typeof(InGameData),nameof(InGameData.CreateNewInstance))]
+    static class NewGame { static void Prefix()=>Reset(); }
+
+    [HarmonyPatch(typeof(InGame),nameof(InGame.OnDestroy))]
+    static class EndGame { static void Prefix()=>Reset(); }
+
+    [HarmonyPatch(typeof(InGame),nameof(InGame.BossDefeated))]
+    static class Defeated
+    {
+        static void Postfix(InGame __instance,int __0)
+        {
+            int tier=__0;
+            var run=current;
+            if(run==null || !ArchiveMod.Rewards.Value || tier is <1 or >5)return;
+            try{
+                if(__instance.GameType!=GameType.BossChallenge || run.User!=Profile)return;
+                var data=InGameData.CurrentGame;
+                if(data?.bossData==null || data.gameType!=GameType.BossChallenge ||
+                    data.gameEventId!=run.GameEvent || data.selectedMap!=run.Event.map ||
+                    data.bossData.bossBloon!=run.Boss || data.bossData.bossEliteMode!=run.Elite)return;
+                var key=ClaimLedger.Key(run.User,run.Event.id,run.Elite,tier);
+                if(ClaimLedger.Status(DirectoryPath,key)!=0)return;
+                var plan=RewardPlan.For(tier,run.Elite,run.Collection && CollectionActive);
+                var loot=Build(plan,run.Boss,run.Elite);
+                if(loot==null || loot.Count==0 || !ClaimLedger.Reserve(DirectoryPath,key))return;
+                // Apply local victory loot only. Never complete or submit an active event.
+                loot.Apply(LootFrom.ingameVictory);
+                __instance.Player.Save();
+                ClaimLedger.Complete(DirectoryPath,key);
+                MelonLogger.Msg($"[Boss Archive] {run.Event.id} elite={run.Elite} tier {tier} reward applied.");
+            }catch(Exception ex){MelonLogger.Warning($"[Boss Archive] Tier {tier} reward error: {ex.Message}");}
+        }
+    }
+}

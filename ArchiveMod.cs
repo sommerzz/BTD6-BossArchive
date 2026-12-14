@@ -10,8 +10,10 @@ using Il2CppAssets.Scripts.Models.ServerEvents;
 using Il2CppAssets.Scripts.Unity.UI_New.DailyChallenge;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.Coop;
+using Il2CppAssets.Scripts.Unity.UI_New.ChallengeEditor;
+using Il2CppAssets.Scripts.Unity.UI_New;
 
-[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.0.1","Local Mods")]
+[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.1.0","Local Mods")]
 [assembly: MelonGame("Ninja Kiwi","BloonsTD6")]
 [assembly: MelonAdditionalDependencies("BloonsTD6 Mod Helper")]
 
@@ -27,11 +29,15 @@ public sealed class ArchiveMod : MelonMod
     static bool attempted,coop;
     static IntPtr lobby;
     static MelonPreferences_Entry<bool> autoUpdate;
+    internal static MelonPreferences_Entry<bool> Rewards,ShowScoring;
 
     public override void OnInitializeMelon()
     {
         Catalog.FileName=System.IO.Path.Combine(MelonLoader.Utils.MelonEnvironment.UserDataDirectory,"BossArchive.json");
-        autoUpdate=MelonPreferences.CreateCategory("BossArchive").CreateEntry("AutoRefresh",true);
+        var settings=MelonPreferences.CreateCategory("BossArchive");
+        autoUpdate=settings.CreateEntry("AutoRefresh",true);
+        Rewards=settings.CreateEntry("Rewards",false);
+        ShowScoring=settings.CreateEntry("ShowScoring",false);
         Events=Catalog.Load();
         LoggerInstance.Msg($"Loaded {Events.Length} past boss events");
     }
@@ -94,6 +100,31 @@ public sealed class ArchiveMod : MelonMod
     static class Enter
     {
         static void Prefix(){ResetSelection(); Ui?.Dispose(); Ui=null;}
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.ReOpen))]
+    static class ReturnFromRules
+    {
+        static void Postfix(BossEventScreen __instance){
+            if(Ui?.ViewingRules==true && Ui.Attached(__instance))Ui.Returned();
+        }
+    }
+    [HarmonyPatch(typeof(ChallengeRulesScreen),nameof(ChallengeRulesScreen.OnClose))]
+    static class ReturnFromRulesPopup
+    {
+        static void Postfix(){
+            if(Ui?.ViewingRules==true)Ui.Returned();
+        }
+    }
+    [HarmonyPatch(typeof(LeaderboardPlayerPanel),nameof(LeaderboardPlayerPanel.Initialise))]
+    static class LeaderboardFrames
+    {
+        static void Postfix(LeaderboardPlayerPanel __instance)=>Browser.RememberFrames(__instance);
+    }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.StartChallengeClicked))]
+    static class Review
+    {
+        static bool Prefix(BossEventScreen __instance)=>
+            Ui==null || !Ui.Attached(__instance) || !Ui.ReviewBeforePlay();
     }
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.BossEventClicked))]
     static class Leave
@@ -168,19 +199,28 @@ public sealed class ArchiveMod : MelonMod
     [HarmonyPatch(typeof(InGameData),nameof(InGameData.SetupBossChallenge))]
     static class Setup
     {
-        static void Prefix(BossType __1,bool __2,DailyChallengeModel __4,ref LeaderboardScoringType __5)
+        static void Prefix(BossType __1,bool __2,ref bool __3,DailyChallengeModel __4,ref LeaderboardScoringType __5,out Event __state)
         {
+            ArchiveRewards.Reset();
+            __state=null;
             if(__4==null || !Matches(__1,__4.map) || (Ui==null && !coop))return;
             var e=Selected;
             var rules=__2?e.elite:e.normal;
-            if(rules==null)return;
-            Apply(__4,rules);
-            if(Enum.TryParse<LeaderboardScoringType>(__2?e.es:e.ns,out var score))__5=score;
+            if(rules!=null)Apply(__4,rules);
+            if(!ShowScoring.Value)__3=false;
+            else if(Enum.TryParse<LeaderboardScoringType>(__2?e.es:e.ns,out var score))__5=score;
+            __state=e;
             MelonLogger.Msg($"[Boss Archive] {e.id} {__4.map} elite={__2} source={e.source} cash={__4.startRules.cash}");
+        }
+        static void Postfix(InGameData __instance,Event __state)
+        {
+            var b=__instance.bossData;
+            if(__state!=null && b!=null && __state.map==__instance.selectedMap)
+                ArchiveRewards.Begin(__state,b.bossBloon,b.bossEliteMode,__instance.gameEventId);
         }
     }
 
-    static void Apply(DailyChallengeModel d,Rules r)
+    internal static void Apply(DailyChallengeModel d,Rules r)
     {
         d.difficulty=r.difficulty;
         if(r.mode!="Standard")d.mode=r.mode;

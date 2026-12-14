@@ -6,6 +6,47 @@ $assembly=[Reflection.Assembly]::LoadFrom($binary)
 $catalog=$assembly.GetType('BossArchive.Catalog',$true)
 $catalog.GetField('FileName').SetValue($null,(Join-Path $root 'bin\test-cache.json'))
 $events=$catalog.GetMethod('Load').Invoke($null,$null)
+$planType=$assembly.GetType('BossArchive.RewardPlan',$true)
+$ledger=$assembly.GetType('BossArchive.ClaimLedger',$true)
+$fixture=Join-Path $root ('bin\test-claims-'+[guid]::NewGuid().ToString('N'))
+$keys=@{}
+try{
+    foreach($eliteMode in $false,$true){
+        $money=if($eliteMode){100,100,150,200,250}else{50,50,75,100,125}
+        $trophies=if($eliteMode){0,0,5,15,50}else{0,0,0,5,25}
+        $powers=if($eliteMode){'CashDrop','SuperMonkeyStorm','MonkeyBoost'}else{'MoabMine','BananaFarmer','TechBot'}
+        $instas=if($eliteMode){0,0,0,3,4}else{0,0,0,2,3}
+        foreach($tier in 1..5){
+            $plan=$planType.GetMethod('For').Invoke($null,@($tier,$eliteMode,$false))
+            $ce=$planType.GetMethod('For').Invoke($null,@($tier,$eliteMode,$true))
+            $expected=if($tier -lt 5){0}elseif($eliteMode){70}else{35}
+            $power=if($tier -ge 3){$powers[$tier-3]}else{$null}
+            if($plan.Money -ne $money[$tier-1] -or $plan.Trophies -ne $trophies[$tier-1] -or
+                $plan.Badge -ne ($tier -eq 5) -or $plan.Insta -ne $instas[$tier-1] -or
+                $plan.Power -ne $power -or $plan.Collection -ne 0 -or $ce.Collection -ne $expected){
+                throw "Wrong rewards at tier $tier Elite=$eliteMode"
+            }
+            foreach($who in 'profile1','profile2'){
+                foreach($eventId in 'event1','event2'){
+                    $key=$ledger.GetMethod('Key').Invoke($null,@($who,$eventId,$eliteMode,$tier))
+                    $pair=[string[]]@($fixture,$key)
+                    if($keys.ContainsKey($key) -or $ledger.GetMethod('Status').Invoke($null,$pair) -ne 0){throw 'Overlapping reward keys'}
+                    $keys[$key]=$true
+                    if(!$ledger.GetMethod('Reserve').Invoke($null,$pair) -or $ledger.GetMethod('Reserve').Invoke($null,$pair) -or
+                        $ledger.GetMethod('Status').Invoke($null,$pair) -ne -1){throw 'Duplicate reservation'}
+                    $ledger.GetMethod('Complete').Invoke($null,$pair)
+                    if($ledger.GetMethod('Status').Invoke($null,$pair) -ne 1 -or $ledger.GetMethod('Reserve').Invoke($null,$pair)){throw 'Duplicate claim'}
+                }
+            }
+        }
+    }
+    "Verified all tier plans and $($keys.Count) independent claim keys"
+}finally{
+    if(Test-Path -LiteralPath $fixture){
+        foreach($key in $keys.Keys){[IO.File]::Delete((Join-Path $fixture "$key.claim"))}
+        [IO.Directory]::Delete($fixture)
+    }
+}
 if($events.Count -lt 286){throw 'Missing embedded catalog'}
 $ids=@{}
 $previous=[long]::MaxValue
