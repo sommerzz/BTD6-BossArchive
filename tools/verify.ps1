@@ -1,7 +1,7 @@
-param([switch]$Online)
+param([switch]$Online,[string]$Binary)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
-$binary=Join-Path $root 'bin\BossArchive.dll'
+if(!$Binary){$Binary=Join-Path $root 'bin\BossArchive.dll'}
 $assembly=[Reflection.Assembly]::LoadFrom($binary)
 $catalog=$assembly.GetType('BossArchive.Catalog',$true)
 $catalog.GetField('FileName').SetValue($null,(Join-Path $root 'bin\test-cache.json'))
@@ -19,10 +19,41 @@ foreach($e in $events){
     }
     foreach($r in $e.normal,$e.elite){
         if(!$r.GetType().GetMethod("Valid").Invoke($r,$null) -or !$r._towers.Count -or $r._bloonModifiers.bossSpeedMultiplier -le 0){throw "Bad rules $($e.id)"}
-        if($r._towers | Where-Object { !$_.tower -or $_.max -lt -1 -or $_.path1NumBlockedTiers -gt 5 -or $_.path2NumBlockedTiers -gt 5 -or $_.path3NumBlockedTiers -gt 5 }){throw "Invalid tower $($e.id)"}
+        $maxBlocked=if($e.source -eq 'Wiki'){4}else{5}
+        foreach($t in $r._towers){
+            if(!$t.tower -or $t.max -lt -1){throw "Invalid tower $($e.id)"}
+            foreach($blocked in $t.path1NumBlockedTiers,$t.path2NumBlockedTiers,$t.path3NumBlockedTiers){
+                if($blocked -lt 0 -or $blocked -gt $maxBlocked){throw "Invalid tier cap $($e.id) $($t.tower)"}
+            }
+        }
     }
     if($e.source -eq 'Open Data' -and ($null -eq $e.count -or $e.map -ne $e.elite.map -or $e.map -ne $e.normal.map -or $e.GetType().GetMethod("Score").Invoke($e,(,$true)) -eq 'Unknown' -or $e.GetType().GetMethod("Score").Invoke($e,(,$false)) -eq 'Unknown')){throw "Missing metadata $($e.id)"}
 }
+function Assert-ArchiveTower($Id,$Name,$Caps,$Max=-1){
+    $eventRow=$events | Where-Object id -eq $Id
+    foreach($rules in $eventRow.normal,$eventRow.elite){
+        $tower=$rules._towers | Where-Object tower -eq $Name
+        $available=(5-$tower.path1NumBlockedTiers),(5-$tower.path2NumBlockedTiers),(5-$tower.path3NumBlockedTiers) -join '-'
+        if(!$tower -or $available -ne $Caps -or $tower.max -ne $Max){throw "$Id $Name expected $Caps max $Max, got $available max $($tower.max)"}
+    }
+}
+Assert-ArchiveTower blastapopoulos-2025-01-04 BananaFarm 5-2-5
+Assert-ArchiveTower blastapopoulos-2025-01-04 MonkeyVillage 5-5-4
+Assert-ArchiveTower blastapopoulos-2025-01-04 SuperMonkey 5-5-5 0
+Assert-ArchiveTower vortex-2023-12-30 HeliPilot 5-3-5
+Assert-ArchiveTower vortex-2022-10-01 EngineerMonkey 5-4-3 1
+Assert-ArchiveTower vortex-2022-10-01 BananaFarm 4-5-5
+Assert-ArchiveTower vortex-2022-10-01 SniperMonkey 5-5-5 15
+$abr=$events | Where-Object id -eq 'bloonarius-2024-07-13'
+if($abr.normal.roundSets -notcontains 'alternateRound140' -or $abr.elite.mode -ne 'AlternateBloonsRounds'){throw 'Alternate rounds mismatch'}
+foreach($id in 'bloonarius-2024-11-30','dreadbloon-2025-11-22'){
+    $row=$events | Where-Object id -eq $id
+    foreach($rules in $row.normal,$row.elite){
+        if($rules.mode -ne 'Clicks' -or $rules.maxLives -ne 1 -or !$rules.disableMK -or !$rules.disableSelling -or $rules.roundSets -notcontains 'chimpsbloonarius'){throw "CHIMPS mismatch $id"}
+    }
+}
+$split=$events | Where-Object id -eq 'vortex-2025-12-27'
+if($split.ns -ne 'LeastCash' -or $split.es -ne 'LeastTiers' -or $split.normal.startingCash -ne 5000 -or $split.elite.startingCash -ne 11000){throw 'Normal/Elite mismatch'}
 $example=$events | Where-Object id -eq 'Diamondback9_mx9p70l0'
 if($example.Title -ne 'Diamondback #9' -or $example.map -ne 'Streambed' -or $example.count -ne 14746 -or $example.GetType().GetMethod("Score").Invoke($example,(,$true)) -ne 'Fastest Time' -or $example.GetType().GetMethod("Score").Invoke($example,(,$false)) -ne 'Fastest Time' -or [math]::Abs($example.elite._bloonModifiers.bossSpeedMultiplier-0.65) -gt .001){throw 'Diamondback example mismatch'}
 $events | Group-Object source | Select-Object Name,Count

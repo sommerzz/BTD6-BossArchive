@@ -11,7 +11,7 @@ using Il2CppAssets.Scripts.Unity.UI_New.DailyChallenge;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.Coop;
 
-[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.0.0","Local Mods")]
+[assembly: MelonInfo(typeof(BossArchive.ArchiveMod),"Boss Archive","1.0.1","Local Mods")]
 [assembly: MelonGame("Ninja Kiwi","BloonsTD6")]
 [assembly: MelonAdditionalDependencies("BloonsTD6 Mod Helper")]
 
@@ -202,12 +202,7 @@ public sealed class ArchiveMod : MelonMod
             healthMultipliers=new BloonHealthMultipliers {bloons=b.healthMultipliers.bloons,
                 moabs=b.healthMultipliers.moabs,boss=b.healthMultipliers.boss}
         };
-        // Boss Challenge already supplies its boss set. Only substitute a special set.
-        var custom=r.roundSets?.Where(x=>x!="default").ToArray();
-        if(custom?.Length>0 && custom.Any(x=>x=="chimpsboss" || x=="chimpsbloonarius")){
-            d.roundSets.Clear();
-            foreach(string set in custom)d.roundSets.Add(set);
-        }
+        ApplySpecialRounds(d,r);
         var list=new Il2CppSystem.Collections.Generic.List<TowerData>();
         foreach(var t in r._towers)
             list.Add(new TowerData{tower=t.tower,isHero=t.isHero,max=t.max,restrictParagon=t.restrictParagon,
@@ -216,5 +211,28 @@ public sealed class ArchiveMod : MelonMod
         d.towers=list;
         d.validatedTowerSet=false;
         d.ValidateTowerSet();
+    }
+
+    static void ApplySpecialRounds(DailyChallengeModel d,Rules r)
+    {
+        // Keep the base rounds and replace only the boss overlays. Old event
+        // identifiers may no longer exist, so resolve the entire set first.
+        var sets=r.roundSets?.Where(x=>x!="default").ToArray();
+        if(sets==null || !sets.Any(x=>x is "chimpsboss" or "chimpsbloonarius"
+            or "alternateRound140" or "bossRounds" or "default1"))return;
+        var installed=GameData.Instance.mergeableRoundSets;
+        var rounds=new Il2CppSystem.Collections.Generic.List<string>();
+        if(d.roundSets?.Contains("default")==true)rounds.Add("default");
+        foreach(var id in sets){
+            var match=installed?.FirstOrDefault(s=>s && string.Equals(s.name,id,StringComparison.OrdinalIgnoreCase));
+            if(!match && id=="chimpsbloonarius")
+                match=installed?.FirstOrDefault(s=>s && s.name=="chimpsboss");
+            if(!match){
+                MelonLogger.Warning($"[Boss Archive] Round set {id} unavailable, keeping Boss Challenge rounds.");
+                return;
+            }
+            rounds.Add(match.name);
+        }
+        d.roundSets=rounds;
     }
 }

@@ -20,6 +20,10 @@ MelonLoader-mod for Bloons TD 6 på Windows. Bygget mot spillet som er installer
 
 Arkivet bruker lokal tid og summerer antall registrerte poengsummer for Normal og Elite. Manglende tall markeres som ukjente. Spillet bruker dagens balanse, helter og bossmekanikk. Modden oppretter lokale Boss Challenges. Tidligere rangeringer og ukepremier kan ikke hentes gjennom arkivet.
 
+Fra versjon 1.0.1 tolkes 0 i wikiens oppgraderingsgrenser som en sti uten egen grense. For eksempel gir 0-2-0 på Banana Farm i Resort-eventet 4. januar 2025 grensene 5-2-5. De vanlige reglene for kombinasjon av oppgraderinger gjelder fortsatt. Tårn med et maksimalt antall beholder også denne grensen.
+
+For sju eldre eventer har wikien egne rundesett i lenker eller verktøytips. Modden ser etter dem i spillet. Hvis chimpsbloonarius mangler, forsøker den chimpsboss. Hvis et rundesett ikke kan lastes, beholdes vanlige Boss Challenge-runder og MelonLoader logger en advarsel. Dreadbloon 20. mai og Bloonarius 27. mai 2023 har tomt poengfelt på wikien og vises med ukjent poengtype.
+
 For privat co-op må alle ha samme modversjon og velge samme oppføring og vanskelighetsgrad før de oppretter eller blir med i et rom via **Co-op**. Den vanlige lobbyen synkroniserer ikke arkivvalget. Unngå å endre kart eller boss i lobbyen. Privat co-op og skjermbildene er ikke verifisert i et spill i gang.
 
 ## Data
@@ -39,6 +43,6 @@ Kjør fra repoets rot i PowerShell 7. Byggeskriptet har parametrene Game, Compil
 .\tools\verify.ps1 -Online
 ```
 
-Resultatet ligger i bin/BossArchive.dll. Testene leser dataene fra DLL-en og sjekker innhold, sortering, kategorier og eksempelraden. Online-testen henter et manglende event og sjekker at mellomlageret kan leses på nytt.
+Resultatet ligger i bin/BossArchive.dll. Testene leser dataene fra DLL-en og sjekker innhold, sortering, kategorier, tårngrenser, spesialrunder og forskjeller mellom Normal og Elite. Bruk `-Binary` med en absolutt filsti for å teste en installert kopi. Online-testen henter et manglende event og sjekker at mellomlageret kan leses på nytt.
 
 For å hente grunnlagsfilene på nytt med Node.js 22 eller nyere, kjør `node tools/catalog.mjs .cache --download`. Ta vare på archive.json før en fremtidig regenerering, siden kildene viser et begrenset tidsrom. Nyere eventer som allerede er lagret på maskinen, hentes fra mellomlageret ved oppstart.

@@ -34,35 +34,56 @@ for(let i=0;i<2*current.length;i+=8) for(const line of read('metadata-'+i+'.txt'
 }
 const rows=[],wiki=[];
 const towers=meta[Object.keys(meta)[0]]._towers;
+const towerNames=new Set(towers.map(t=>t.tower));
+const flatten=html=>html.replace(/<style.*?<\/style>/gs,'').replace(/<br \/>/g,'|')
+  .replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').replace(/ *\| */g,'|').trim();
+function wikiRules(html,boss){
+  if(!html)return null;
+  // The round set ID is in a link or tooltip and disappears when stripping HTML.
+  const id=html.match(/title="(?:Stats:Bloons TD 6\/Roundsets\/)?([\w,]+)">Custom rounds</)?.[1];
+  const [rules,list]=html.split('Allowed towers</div>');
+  if(!list || !id)throw Error('Unrecognized wiki rules for '+boss);
+  const roundSets=id===boss?undefined:id.split(',');
+  return {main:flatten(rules).replace(/^Challenge rules /,''),allowed:flatten(list.split('</div>')[0]),roundSets};
+}
 for(let y=2021;y<=2025;y++){
   const items=read('events-'+y+'.html').split('<table class="wikitable">').slice(1);
   for(const item of items){
-    const plain=item.split('<table class=')[0].replace(/<style.*?<\/style>/gs,'').replace(/<br \/>/g,'|')
-      .replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').replace(/ *\| */g,'|');
+    const [header,normal,elite]=item.split('<table class=')[0].split(/<dt>(?:Normal|Elite) rules<\/dt>/);
+    const plain=flatten(header);
     const time=Date.parse(item.match(/title="([^"]+ UTC)"/)?.[1]);
     const [,boss,score]=plain.match(/Boss Bloon (\w+) Scoring ?(.*?) Availability/);
     const scores=score.split('|').map(t=>t.split(' (')[0].replaceAll(' ','').replace('FastestTime','GameTime'));
-    const [,normal,elite]=plain.split(/(?:Normal|Elite) rules Challenge rules /);
-    wiki.push({time,boss:boss.toLowerCase(),scores,normal,elite});
+    const name=boss.toLowerCase();
+    wiki.push({time,boss:name,scores,normal:wikiRules(normal,name),elite:wikiRules(elite,name)});
   }
 }
 function parseRules(t){
   if(!t) return null;
-  const [main,allowed]=t.split('Allowed towers ');
+  const {main,allowed,roundSets}=t;
   const parts=main.match(/^(.*?) \((\w+) — (.*?)\) Max monkeys: (\w+)\|Starting cash: \$([\d,]+)\|Lives: (\d+)(?: \/ (\d+))?\|Start round: (\d+)\|End round: (\d+)/);
-  if(!parts||!allowed) return null;
+  if(!parts||!allowed) throw Error('Incomplete wiki rules: '+main);
   const [,label,difficulty,mode,max,cash,lives,cap,first,last]=parts;
   const mult=name=>Number(main.match(new RegExp(name+' ([0-9.]+)%'))?.[1]??100)/100;
   const _bloonModifiers={speedMultiplier:mult('Bloon speed'),moabSpeedMultiplier:mult('MOAB speed'),
     bossSpeedMultiplier:mult('Boss speed'),regrowRateMultiplier:mult('Regrow rate'),
     healthMultipliers:{bloons:mult('Ceramic health'),moabs:mult('MOAB health'),boss:mult('Boss health')},
     allCamo:main.includes('All Camo'),allRegen:main.includes('All Regrow')};
-  const rules=allowed.split('|').map(x=>x.trim().replaceAll('Any Hero','ChosenPrimaryHero').replaceAll(' ',''));
+  const rules=new Map();
+  for(const line of allowed.split('|').filter(Boolean)){
+    const parsed=line.match(/^([A-Za-z ]+?)(?: ([0-5]-[0-5]-[0-5]))?(?: max (\d+))?$/);
+    if(!parsed)throw Error(label+': invalid tower rule '+line);
+    const [,name,paths,limit]=parsed;
+    const tower=name==='Any Hero'?'ChosenPrimaryHero':name.replaceAll(' ','');
+    if(!towerNames.has(tower)||rules.has(tower))throw Error(label+': unexpected tower '+line);
+    rules.set(tower,{limit,tiers:paths?.split('-').map(Number)});
+  }
   const _towers=towers.map(({tower,isHero})=>{
-    const match=rules.find(x=>x.replace(/max\d+|\d-\d-\d/g,'')===tower);
-    const limit=match?.match(/max(\d+)/)?.[1], tiers=match?.match(/(\d)-(\d)-(\d)/);
+    const match=rules.get(tower);
+    const {limit,tiers}=match??{};
     const entry={tower,isHero,max:!match?0:limit?+limit:tower==='ChosenPrimaryHero'?99:-1};
-    if(tiers)for(let i=1;i<=3;i++)entry['path'+i+'NumBlockedTiers']=5-Number(tiers[i]);
+    // Wiki zero means no cap. BTD6 stores the number of tiers blocked from the top.
+    tiers?.forEach((cap,i)=>{if(cap)entry['path'+(i+1)+'NumBlockedTiers']=5-cap;});
     return entry;
   });
   if(!_towers.some(t=>t.max&&!t.isHero))throw Error(label);
@@ -73,7 +94,7 @@ function parseRules(t){
     firstHero=false;
   }
   return {difficulty,mode:({'Double HP MOABs':'DoubleMoabHealth','CHIMPS':'Clicks'})[mode]??mode.replaceAll(' ',''),
-    startingCash:Number(cash.replaceAll(',','')),lives:+lives,maxLives:cap?+cap:main.includes('No lives lost')?+lives:5000,
+    roundSets,startingCash:Number(cash.replaceAll(',','')),lives:+lives,maxLives:cap?+cap:mode==='CHIMPS'||main.includes('No lives lost')?+lives:5000,
     maxTowers:max==='Default'?9999:+max,maxParagons:+(main.match(/Paragon limit (\d+)/)?.[1]??9999),
     startRound:+first,endRound:+last,disableMK:main.includes('Monkey Knowledge disabled'),disableSelling:main.includes('Selling disabled'),
     removeableCostMultiplier:main.includes('Removable cost rate Free')?0:main.includes('Removable cost rate Disabled')?-1:mult('Removable cost rate'),
