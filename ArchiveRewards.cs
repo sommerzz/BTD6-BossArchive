@@ -26,13 +26,15 @@ internal static class ArchiveRewards
             catch(Exception){return false;}
         }
     }
-    sealed record Attempt(string User,Event Event,BossType Boss,bool Elite,string GameEvent,bool Rewards,bool Collection)
+    sealed record Attempt(string User,Event Event,BossType Boss,bool Elite,string GameEvent,bool Rewards,bool Collection,RankBoard Board)
     {
+        public bool Scored;
         public readonly TierNotices Notices=new();
     }
     static Attempt current;
     public static void Reset(){
         current=null;
+        RankedResults.Reset();
         TierRewardView.Reset();
     }
     public static int Status(Event e,bool elite,int tier)
@@ -47,7 +49,7 @@ internal static class ArchiveRewards
         OfficialWins.Include(wins,user,ArchiveMod.Events);
         return wins;
     }
-    public static void Begin(Event e,BossType boss,bool elite,string gameEvent)
+    public static void Begin(Event e,BossType boss,bool elite,string gameEvent,RankBoard board)
     {
         try{
             var user=Profile;
@@ -56,7 +58,7 @@ internal static class ArchiveRewards
                 return;
             }
             var rewards=ArchiveMod.Rewards.Value;
-            current=new(user,e,boss,elite,gameEvent,rewards,rewards && CollectionActive);
+            current=new(user,e,boss,elite,gameEvent,rewards,rewards && CollectionActive,board);
         }catch(Exception ex){MelonLogger.Warning("[Boss Archive] Progress and rewards unavailable: "+ex.Message);}
     }
     static LootSet Build(RewardPlan plan,BossType boss,bool elite)
@@ -103,6 +105,10 @@ internal static class ArchiveRewards
                     data.gameEventId!=run.GameEvent || data.selectedMap!=run.Event.map ||
                     data.bossData.bossBloon!=run.Boss || data.bossData.bossEliteMode!=run.Elite)return;
                 if(tier==5){
+                    if(run.Board!=null && !run.Scored && !__instance.IsCoop && data.bossData.bossRankedMode &&
+                       data.scoringType.ToString()==run.Board.Mode){
+                        run.Scored=RankedResults.Finish(__instance,run.Event,run.Board,run.User);
+                    }
                     try{
                         ArchiveProgress.Record(DirectoryPath,run.User,run.Event.id,run.Elite,tier);
                         changed=true;

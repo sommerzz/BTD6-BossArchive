@@ -19,13 +19,24 @@ Restart the game and open **Events → Boss Challenge → Archive**. Look for th
 
 1. Open **Bosses** for events with archived or reconstructed rules. Choose **Map only** to play the original boss and map with standard rules.
 2. Use **All years**, **All bosses** and **All progress** to narrow the list. Each dropdown checks one option. The counts next to the boss icons reflect the current tab, year and progress filter. Pick the first option to reset that filter or click outside to cancel. Scroll with the mouse wheel or trackpad, or use the arrows to move five rows at a time.
-3. Click an event row or its blue **i** button to open the event page. To see scoring methods and entry counts in the list, enable **Show scoring**.
+3. Click an event row or its blue **i** button to open the event page. Select **Ranked** to filter for events with archived solo leaderboards.
 4. Choose **Normal** or **Elite** and review the five reward tiers. **Rules** shows the selected difficulty's restrictions and modifiers. The game's hero selector, Double Cash, and Fast Track controls stay in their usual positions when available.
 5. Choose **Start** or **Co-op**. Regular save slots and overwrite prompts apply. Canceling an overwrite prompt keeps the archive open.
 
 Use **Back** to return from **Rules**, hero selection, or **Co-op** to the event page. Press **Back** again to restore your scroll position and filters. Starting a game or returning to the main menu clears this return point.
 
 If you close the archive with an event selected, **Start Boss Challenge** opens its event page directly. In that case **Back** returns to Boss Challenge. Choose **Clear selection** in the archive list to return to regular play. Loading a previously saved Boss Challenge does not restore your archive selection.
+
+### Historical Ranked
+
+Enable **Ranked** in the header or on a supported event page. Choose **Normal** or **Elite**, then **Leaderboard** to inspect the archived scores or **Start ranked** to play. Choose **Standard** to return to regular archive play. Selecting **Map only** also turns Ranked off. Ranked is solo only. It disables powers, Insta-Monkeys, Double Cash and Fast Track. The separate **Rewards** setting still controls ordinary archive tier rewards.
+
+After tier 5, the comparison shows your estimated position, the players around you, your personal best and a target for beating the next archived result. Click a top 10, 50, 100 or 1,000 cutoff to jump there when its page is available. Use the arrows or scroll wheel to browse. **My run** returns to your most recent result.
+
+- **Fastest Time** compares game times in milliseconds. **Least Cash** and **Least Tiers** use game time to break ties. Higher boss tiers come first. Identical results share a projected place because a replay cannot reproduce the original submission order.
+- The bundled snapshot covers 19 events and 38 solo leaderboards. 26 include the first 1,000 entries. The other 12 stop at a gap. Ten of those also have a separate 1,000th-place cutoff. A missing page produces a range or a limit on the estimate. A cutoff alone cannot identify every player between two ranks.
+- Historical results use the [BTD6 Open Data archive](https://btd6data.com/bosses). Snapshots can differ from later official results. Replays use the installed game balance. The mod never submits a historical run or awards placement prizes.
+- Last runs and personal bests are local to this PC under `UserData/BossArchiveRanked/Records`. Each profile, event, difficulty and scoring method has its own record. The experimental profile copy covers wins and claim markers only.
 
 ### Completed events
 
@@ -87,17 +98,19 @@ Replays use the current game's balance, heroes, and boss mechanics. The **Bosses
 | Bosses · **Recreated** | 232 | Bloons Wiki records cover tower limits, upgrade restrictions, economy, and modifiers where available. Some rules and custom rounds may differ. |
 | **Map only** | 35 | Play the original boss and map with standard Boss Challenge rules. Weekly modifiers are unavailable. |
 
-Dates and times use your local time zone. Entry counts combine recorded scores for Normal and Elite. Turn on **Show scoring** to display these figures when available.
+Dates and times use your local time zone. The list leaves scoring details to the Historical Ranked event page.
 
 ### Historical details
 
 - **Upgrade limits.** A zero in a wiki upgrade limit leaves that path unrestricted. For example, the Banana Farm limit of `0-2-0` on Resort on January 4, 2025 translates to path caps of `5-2-5`. Normal crosspath rules and tower count limits still apply.
 - **Special rounds.** Seven older events reference round sets in wiki links or tooltips. The mod looks for these sets in your game and tries `chimpsboss` if `chimpsbloonarius` is missing. If a set is unavailable, the game keeps standard Boss Challenge rounds and MelonLoader logs a warning.
-- **Missing scoring data.** The wiki lists no scoring method for Dreadbloon on May 20, 2023 or Bloonarius on May 27, 2023. Both show **Unknown**.
+- **Missing scoring data.** An event needs a matching solo leaderboard and archived rules to appear in Ranked. A scoring method alone is insufficient.
 
 ## Catalog updates
 
-The DLL includes a compressed catalog. The mod checks BTD6 Open Data when you first open **Boss Challenge**, then every 30 minutes while the menu is open. If a request fails or data is incomplete, the mod retries after two minutes while the menu is open. Choose **Refresh** to check immediately.
+The DLL includes a compressed catalog and solo snapshots. The mod checks BTD6 Open Data on reaching the main menu, then every 30 minutes while the game runs. Failed catalog requests retry after two minutes. **Refresh** starts a check when one is not already running.
+
+After each catalog check, the mod looks for missing solo leaderboards for finished events. It saves up to 1,000 results per difficulty under `UserData/BossArchiveRanked`. New boards are checked again after the event has settled. Partial downloads are retried while the event is recent. A shorter download cannot replace a longer snapshot. Cached boards work offline. The mod cannot collect data while BTD6 is closed or recover results that the source no longer exposes.
 
 An event is added once it has ended and both difficulty rulesets are available. The mod saves new entries in `BloonsTD6/UserData/BossArchive.json` and loads them on startup, even offline. Long gaps between updates can leave holes in the archive because the data source only exposes a limited history. New bosses and maps require a game version that supports them.
 
@@ -125,7 +138,7 @@ The offline checks read the embedded catalog and verify sorting, categories, tow
 
 The offline suite simulates merging progress between two PCs. The separate profile test runs the save adapter against in-memory game objects to check map isolation, missing slots, rollback and recovery after replacing a save. Neither test contacts the BTD6 cloud service.
 
-Run `.\tools\verify.ps1 -Online` to recover a missing event and verify that the updated cache reloads correctly. The upstream data service can change.
+Run `.\tools\verify.ps1 -Online` to recover a missing event and exercise download, persistence and reload of its Normal and Elite solo boards in a temporary directory. The upstream data service can change.
 
 ### Regenerate the catalog
 

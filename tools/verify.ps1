@@ -33,6 +33,7 @@ if($version -notmatch '^\d+\.\d+\.\d+$' -or $gameVersion -notmatch '^\d+\.\d+(\.
 $catalog=$assembly.GetType('BossArchive.Catalog',$true)
 $catalog.GetField('FileName').SetValue($null,(Join-Path $root 'bin\test-cache.json'))
 $events=$catalog.GetMethod('Load').Invoke($null,$null)
+& (Join-Path $PSScriptRoot 'verify-ranked.ps1') -Assembly $assembly -Events $events -Online:$Online
 $filterType=$assembly.GetType('BossArchive.BossFilter',$true)
 $selectBoss=$filterType.GetMethod('Select')
 $names=@($events.boss | Sort-Object -Unique)

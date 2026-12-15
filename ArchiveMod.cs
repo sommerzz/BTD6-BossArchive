@@ -34,7 +34,9 @@ public sealed class ArchiveMod : MelonMod
     static readonly ArchiveNavigation Navigation=new();
     static IntPtr lobby;
     static MelonPreferences_Entry<bool> autoUpdate;
-    internal static MelonPreferences_Entry<bool> Rewards,ShowScoring,ProfileCopy;
+    internal static MelonPreferences_Entry<bool> Rewards,Ranked,ProfileCopy;
+    static bool menuSeen;
+    static Task boardRefresh;
     internal static MelonPreferences_Entry<int> ProgressFilter;
 
     public override void OnInitializeMelon()
@@ -44,24 +46,37 @@ public sealed class ArchiveMod : MelonMod
         autoUpdate=settings.CreateEntry("AutoRefresh",true);
         Rewards=settings.CreateEntry("Rewards",false);
         ProfileCopy=settings.CreateEntry("ProfileCopy",true);
-        ShowScoring=settings.CreateEntry("ShowScoring",false);
+        Ranked=settings.CreateEntry("HistoricalRanked",false);
         var oldFilter=settings.CreateEntry("HideCompleted",false).Value;
         var oldMode=settings.CreateEntry("CompletionMode",0).Value;
         bool hideNormal=settings.CreateEntry("HideNormal",ArchiveProgress.InitialHide(oldFilter,oldMode,false)).Value;
         bool hideElite=settings.CreateEntry("HideElite",ArchiveProgress.InitialHide(oldFilter,oldMode,true)).Value;
         ProgressFilter=settings.CreateEntry("ProgressFilter",ArchiveProgress.InitialFilter(hideNormal,hideElite));
         Events=Catalog.Load();
+        try{
+            RankStore.Load(System.IO.Path.Combine(MelonLoader.Utils.MelonEnvironment.UserDataDirectory,"BossArchiveRanked"));
+            LoggerInstance.Msg($"Loaded {RankStore.Count} archived solo leaderboards");
+            if(RankStore.Warning!=null)LoggerInstance.Warning(RankStore.Warning);
+        }catch(Exception ex){LoggerInstance.Warning("Leaderboard cache: "+ex.Message);}
         LoggerInstance.Msg($"Loaded {Events.Length} past boss events");
     }
     internal static void UpdateList()
     {
-        if(Refresh!=null)return;
+        if(Refresh!=null || boardRefresh!=null)return;
         Status="Checking for new events...";
         Refresh=Task.Run(()=>Catalog.Refresh(Events));
     }
     public override void OnUpdate()
     {
         TierRewardView.Tick();
+        RankedResults.Tick();
+        if(boardRefresh?.IsCompleted==true){
+            if(boardRefresh.IsFaulted)LoggerInstance.Warning(boardRefresh.Exception?.GetBaseException().Message);
+            else if(RankStore.Warning!=null)LoggerInstance.Warning(RankStore.Warning);
+            boardRefresh=null;
+            if(Ui?.Visible==true && Ranked.Value)Ui.Render();
+        }
+        if(menuSeen && autoUpdate.Value && Environment.TickCount64>=nextRefresh)UpdateList();
         if(ProfileProgress.Pending)ArchiveRewards.CheckMainMenu();
         if(Refresh?.IsCompleted==true){
             if(Refresh.IsCompletedSuccessfully){
@@ -74,6 +89,8 @@ public sealed class ArchiveMod : MelonMod
                 LoggerInstance.Warning("Refresh: "+Refresh.Exception?.GetBaseException().Message);
             }
             Refresh=null;
+            var catalog=Events;
+            boardRefresh=Task.Run(()=>RankStore.Refresh(catalog));
             if(Ui?.Visible==true){
                 ArchiveRewards.SyncProgress();
                 Ui.Render();
@@ -106,12 +123,12 @@ public sealed class ArchiveMod : MelonMod
     [HarmonyPatch(typeof(MainMenu),nameof(MainMenu.Open))]
     static class EnterMainMenu
     {
-        static void Postfix()=>ProfileProgress.Queue(Environment.TickCount64);
+        static void Postfix(){menuSeen=true;ProfileProgress.Queue(Environment.TickCount64);}
     }
     [HarmonyPatch(typeof(MainMenu),nameof(MainMenu.ReOpen))]
     static class ReturnToMainMenu
     {
-        static void Postfix()=>ProfileProgress.Queue(Environment.TickCount64);
+        static void Postfix(){menuSeen=true;ProfileProgress.Queue(Environment.TickCount64);}
     }
     static void SuspendArchive()
     {
@@ -300,8 +317,12 @@ public sealed class ArchiveMod : MelonMod
             var e=Selected;
             var rules=__2?e.elite:e.normal;
             if(rules!=null)Apply(__4,rules);
-            if(!ShowScoring.Value)__3=false;
-            else if(Enum.TryParse<LeaderboardScoringType>(__2?e.es:e.ns,out var score))__5=score;
+            var board=Ranked.Value && !coop?RankStore.Get(e,__2):null;
+            __3=board!=null && rules!=null;
+            if(__3){
+                __5=Enum.Parse<LeaderboardScoringType>(board.Mode);
+                RankedRules(__4);
+            }
             __state=e;
             MelonLogger.Msg($"[Boss Archive] {e.id} {__4.map} elite={__2} source={e.source} cash={__4.startRules.cash}");
         }
@@ -310,10 +331,15 @@ public sealed class ArchiveMod : MelonMod
             if(__state!=null && !coop)EndNavigation();
             var b=__instance.bossData;
             if(__state!=null && b!=null && __state.map==__instance.selectedMap)
-                ArchiveRewards.Begin(__state,b.bossBloon,b.bossEliteMode,__instance.gameEventId);
+                ArchiveRewards.Begin(__state,b.bossBloon,b.bossEliteMode,__instance.gameEventId,
+                    !coop && b.bossRankedMode && Ranked.Value?RankStore.Get(__state,b.bossEliteMode):null);
         }
     }
 
+    internal static void RankedRules(DailyChallengeModel d)
+    {
+        d.disableDoubleCash=d.disableFastTrack=d.disableInstas=d.disablePowers=true;
+    }
     internal static void Apply(DailyChallengeModel d,Rules r)
     {
         d.difficulty=r.difficulty;

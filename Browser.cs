@@ -25,6 +25,7 @@ internal sealed class Browser
     readonly RectTransform root;
     RectTransform overlay,panel,dropdown;
     BossFilter choices;
+    RankPanel rankings;
     ArchiveView view;
     readonly ArchiveScroll scroll=new();
     readonly EventRow[] rows=new EventRow[ArchiveScroll.PoolSize];
@@ -82,6 +83,7 @@ internal sealed class Browser
         if(root){root.gameObject.SetActive(false);UObject.Destroy(root.gameObject);}
     }
     public void Hide(){
+        rankings?.Close();rankings=null;
         Opened=false;
         ClearRows();
         view=ArchiveView.List;
@@ -89,6 +91,7 @@ internal sealed class Browser
         overlay=panel=null;
     }
     public void Back(){
+        if(rankings?.Visible==true){rankings.Close();rankings=null;return;}
         if(dropdown){CloseMenu();return;}
         if(Location?.BackToList!=true){Hide();return;}
         view=ArchiveView.List;
@@ -157,7 +160,10 @@ internal sealed class Browser
         shade.raycastTarget=true;
         Render();
     }
-    void Tab(int t){category=t;year=0;boss=-1;Filter();}
+    void Tab(int t){
+        category=t;year=0;boss=-1;
+        if(t==1 && ArchiveMod.Ranked.Value)SetRanked(false);else Filter();
+    }
     void Filter(){scroll.Reset(0,0);preview=null;notice=null;Render();}
     void ClearRows(){
         dropdown=null;
@@ -168,6 +174,7 @@ internal sealed class Browser
         firstRow=rangeStart=-1;
     }
     public void Keyboard(){
+        if(rankings?.Visible==true){rankings.InputTick();return;}
         if(view!=ArchiveView.List || !content || dropdown)return;
         if(Input.GetKeyDown(KeyCode.RightArrow))scroll.Page(1);
         else if(Input.GetKeyDown(KeyCode.LeftArrow))scroll.Page(-1);
@@ -198,6 +205,7 @@ internal sealed class Browser
         if(setting.Value)Art(field,S.TickGreenIcon,left,2,size-4,size-4);
         Label(field,title,(size+8)/2,1,w-size-12,46,27,setting.Value?Mint:Color.white,true);
         Hit(field,title,0,0,w,58,()=>{
+            if(setting==ArchiveMod.Ranked){SetRanked(!setting.Value);return;}
             setting.Value=!setting.Value;
             MelonLoader.MelonPreferences.Save();
             notice=null;
@@ -215,17 +223,18 @@ internal sealed class Browser
     {
         const int top=344;
         Label(panel,"Boss Archive",-542,top,500,72,52,Color.white,true);
-        Check(panel,"Rewards",ArchiveMod.Rewards,290,top,204);
-        Check(panel,"Show scoring",ArchiveMod.ShowScoring,563,top,278);
+        Check(panel,"Rewards",ArchiveMod.Rewards,353,top,204);
+        Check(panel,"Ranked",ArchiveMod.Ranked,589,top,211);
         ButtonAt(panel,S.CloseBtn,"",Back,761,top,78,78);
 
         for(int i=0;i<2;i++){
             int k=i;
-            var count=available.Count(e=>(e.source=="Map only")== (k==1));
+            var count=available.Count(e=>(e.source=="Map only")== (k==1) && (k!=0 || !ArchiveMod.Ranked.Value || RankStore.Available(e)));
             ButtonAt(panel,k==category?S.YellowBtnLong:S.BlueBtnLong,
                 (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-665+k*268,FilterY,254,68);
         }
-        years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1))
+        years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1) &&
+                (!ArchiveMod.Ranked.Value || RankStore.Available(e)))
             .Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
         Dropdown(MenuKind.Year,year==0?"All years":year.ToString(),202,year!=0);
         Dropdown(MenuKind.Boss,boss<0?"All bosses":bosses[boss],236,boss>=0);
@@ -305,7 +314,7 @@ internal sealed class Browser
     }
     public void Render()
     {
-        if(!Visible)return;
+        if(!Visible || rankings?.Visible==true)return;
         var reopen=openMenu;
         ClearRows();
         if(panel){panel.gameObject.SetActive(false);UObject.Destroy(panel.gameObject);}
@@ -326,7 +335,8 @@ internal sealed class Browser
 
         completions=ArchiveRewards.Completions();
         var available=all.Where(Included).ToArray();
-        choices=new BossFilter(available,category,year);
+        var filtered=ArchiveMod.Ranked.Value?available.Where(RankStore.Available).ToArray():available;
+        choices=new BossFilter(filtered,category,year);
         list=choices.Select(boss<0?null:bosses[boss]);
         scroll.Reset(list.Length,scroll.Offset);
         panel=Art(overlay,S.MainBGPanelBlue,0,68,1672,820,true);
@@ -399,7 +409,7 @@ internal sealed class Browser
         readonly Browser owner;
         readonly RectTransform box,info,normal,elite;
         readonly Image rim,fill,edge,map,icon;
-        readonly TMP_Text title,mapName,dates,source,standardScore,eliteScore,entries,unavailable;
+        readonly TMP_Text title,mapName,dates,source,unavailable;
         Event entry;
         BossType type;
         bool playable;
@@ -420,14 +430,8 @@ internal sealed class Browser
             icon.preserveAspect=true;icon.raycastTarget=false;
             title=owner.Label(row,"",-255,20,378,40,34,Color.white,true);
             mapName=owner.Label(row,"",-255,-21,378,36,27,Gold,true);
-            bool score=ArchiveMod.ShowScoring.Value && owner.category==0;
-            dates=owner.Label(row,"",137,score?20:0,375,38,25,Pale);
-            if(score){
-                source=owner.Label(row,"",137,-19,365,34,24,Pale);
-                standardScore=owner.Label(row,"",458,26,249,30,21,Color.white);
-                eliteScore=owner.Label(row,"",458,0,249,30,21,Pale);
-                entries=owner.Label(row,"",458,-26,249,28,19,Mint);
-            }else source=owner.Label(row,"",458,0,249,46,28,Pale);
+            dates=owner.Label(row,"",137,0,375,38,25,Pale);
+            source=owner.Label(row,"",458,0,249,46,28,Pale);
             normal=Badge(false);
             elite=Badge(true);
             unavailable=owner.Label(box,"Unavailable",726,0,111,60,18,Coral);
@@ -464,11 +468,6 @@ internal sealed class Browser
             unavailable.gameObject.SetActive(!playable);
             title.text=e.Title;mapName.text=e.MapName;dates.text=e.Dates;
             source.text=Source(e);source.color=SourceColor(e);
-            if(standardScore){
-                standardScore.text=e.Score(false)+" · Normal";
-                eliteScore.text=e.Score(true)+" · Elite";
-                entries.text=e.count.HasValue?e.count.Value.ToString("N0",CultureInfo.InvariantCulture)+" entries":"Entries unavailable";
-            }
             owner.completions.TryGetValue(e.id,out var won);
             normal.gameObject.SetActive(won.Normal);
             elite.gameObject.SetActive(won.Elite);
@@ -479,10 +478,56 @@ internal sealed class Browser
             if(!playable || !owner.Visible || owner.view!=ArchiveView.List)return;
             owner.preview=entry;
             owner.notice=null;
+            if(ArchiveMod.Ranked.Value && RankStore.Get(entry,owner.elite)==null)owner.elite=!owner.elite;
             owner.view=ArchiveView.Event;
             owner.Bind(entry,type);
             owner.Render();
         }
+    }
+    void SetRanked(bool value)
+    {
+        ArchiveMod.Ranked.Value=value;
+        MelonLoader.MelonPreferences.Save();
+        notice=null;
+        if(value){
+            category=0;
+            if(year!=0 && !ArchiveMod.Events.Any(e=>e.LocalStart.Year==year && RankStore.Available(e)))year=0;
+        }
+        if(view==ArchiveView.List){
+            Filter();
+        }else Render();
+    }
+    void RankedDetails(Event e,BossType type)
+    {
+        var board=RankStore.Get(e,elite);
+        var box=panel;
+        var card=Tint(box,0,-102,1180,273,Ink);
+        Label(card,"Historical Ranked",0,97,920,56,37,Gold);
+        if(board==null){
+            Label(card,"No archived solo results on this difficulty",0,18,1032,62,33,Color.white);
+            Label(card,"Choose another difficulty or return to standard play.",0,-50,1060,48,26,Pale);
+        }else{
+            var scores=RankStore.Read(Il2CppAssets.Scripts.Unity.Game.Player?.ID,board);
+            Label(card,e.Score(elite)+" · Solo",0,49,991,42,27,Pale);
+            int last=board.Rows.Length;
+            var cutoff=board.Thousandth??board.Rows[^1];
+            void Stat(int x,string title,string result,Color color){
+                var field=Tint(card,x,-46,371,122,Dark);
+                Label(field,title,0,26,346,40,24,Pale);
+                Label(field,result,0,-19,342,51,30,color);
+            }
+            Stat(-382,"#1 · "+board.Rows[0].Name,board.Rows[0].Display(board.Mode),Gold);
+            Stat(0,board.Thousandth!=null?"#1,000 cutoff · Partial":last==1000?"Top 1,000 cutoff":"Partial · Top "+last,
+                cutoff.Display(board.Mode),Color.white);
+            Stat(382,scores==null?"Personal best":"Best · "+board.Placement(scores.Best),
+                scores==null?"No run yet":scores.Best.Display(board.Mode),Mint);
+            ButtonAt(box,S.BlueBtnLong,"Leaderboard",()=>{
+                rankings=new RankPanel(overlay,screen.startBossEventBtnTxt,e,board,scores);
+            },-33,-300,379,82);
+            ButtonAt(box,S.GreenBtnLong,"Start ranked",()=>Play(e,type,false),392,-300,389,82);
+        }
+        ButtonAt(box,S.BlueBtnLong,"Standard",()=>SetRanked(false),-424,-300,332,82);
+        Label(box,notice??"Local comparison · No powers, Instas, Double Cash or Fast Track",0,-365,1150,38,23,notice==null?Pale:Coral);
     }
     void Details(Event e)
     {
@@ -527,14 +572,20 @@ internal sealed class Browser
             Art(box,S.ParagonLimitIcon,255,67,48,48);
             Label(box,r.maxParagons>=99?"No paragon cap":"Paragons "+r.maxParagons,429,67,277,43,26,Color.white,true);
         }else Label(box,"Map only · Standard challenge rules",0,67,960,43,26,Coral);
+        if(ArchiveMod.Ranked.Value && RankStore.Available(e)){
+            RankedDetails(e,type);
+            return;
+        }
         var enabled=ArchiveMod.Rewards.Value;
         Label(box,enabled?"Rewards":"Rewards · Off",0,13,590,50,35,enabled?Gold:Color.white);
         bool collection=ArchiveRewards.CollectionActive;
         for(int tier=1;tier<=5;tier++)Tier(box,e,tier,type,collection);
         Label(box,notice??(enabled?"Once per tier, event and difficulty":"Enable Rewards to earn the items shown"),
             0,-243,1130,35,24,notice!=null?Coral:enabled?Mint:Pale);
-        ButtonAt(box,S.GreenBtnLong,"Co-op",()=>Play(e,type,true),-196,-305,355,84);
-        ButtonAt(box,S.GreenBtnLong,"Start",()=>Play(e,type,false),196,-305,355,84);
+        bool canRank=RankStore.Available(e);
+        ButtonAt(box,S.GreenBtnLong,"Co-op",()=>Play(e,type,true),canRank?-384:-196,-305,355,84);
+        if(canRank)ButtonAt(box,S.BlueBtnLong,"Ranked",()=>SetRanked(true),0,-305,350,84);
+        ButtonAt(box,S.GreenBtnLong,"Start",()=>Play(e,type,false),canRank?384:196,-305,355,84);
         Label(box,"Private co-op · Choose the same event and difficulty on each PC",0,-366,1116,32,22,Pale);
     }
 
@@ -604,6 +655,7 @@ internal sealed class Browser
             var dcm=screen.GenerateChallengeDCM();
             var rules=elite?e.elite:e.normal;
             if(rules!=null)ArchiveMod.Apply(dcm,rules);
+            if(ArchiveMod.Ranked.Value && RankStore.Get(e,elite)!=null)ArchiveMod.RankedRules(dcm);
             MenuManager.instance.OpenMenu("ChallengeRulesUI",dcm,false,true);
         }catch(Exception ex){
             notice="Could not open Challenge Rules";
