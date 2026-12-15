@@ -14,9 +14,18 @@ internal sealed class TierNotices
         awarded && !coop && tier is >=1 and <5;
 }
 
-// Standard event completion rewards. Keep the UI and grant path on the same table.
+// Keep the UI and grant path on the same tables.
 internal sealed record RewardPlan(int Money,int Trophies,string Power,int Insta,bool Badge,int Collection)
 {
+    public static RewardPlan Placement(int bracket,bool elite)=>bracket switch{
+        10=>new(500,elite?40:30,"CashDrop",4,false,0),
+        50=>new(450,elite?30:25,"CashDrop",3,false,0),
+        100=>new(400,elite?25:20,null,3,false,0),
+        1000=>new(300,elite?15:10,null,2,false,0),
+        _=>null
+    };
+    public string Prize=>$"{Money} MM · {Trophies} trophies · T{Insta} Insta"+(Power==null?"":" · Cash Drop");
+
     public static RewardPlan For(int tier,bool elite,bool collection)
     {
         if(tier is <1 or >5)throw new ArgumentOutOfRangeException(nameof(tier));
@@ -33,6 +42,8 @@ internal sealed record RewardPlan(int Money,int Trophies,string Power,int Insta,
 
 internal static class ClaimLedger
 {
+    // One shared claim across all placement brackets, separate from the five tier claims.
+    public static string PlacementKey(string profile,string id,bool elite)=>Key(profile,"ranked/"+id,elite,5);
     public static string Key(string profile,string id,bool elite,int tier)
     {
         if(string.IsNullOrWhiteSpace(profile)||string.IsNullOrEmpty(id)||tier is <1 or >5)

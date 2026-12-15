@@ -29,13 +29,13 @@ If you close the archive with an event selected, **Start Boss Challenge** opens 
 
 ### Historical Ranked
 
-Enable **Ranked** in the header or on a supported event page. Choose **Normal** or **Elite**, then **Leaderboard** to inspect the archived scores or **Start ranked** to play. Choose **Standard** to return to regular archive play. Selecting **Map only** also turns Ranked off. Ranked is solo only. It disables powers, Insta-Monkeys, Double Cash and Fast Track. The separate **Rewards** setting still controls ordinary archive tier rewards.
+Enable **Ranked** in the header or on a supported event page. Choose **Normal** or **Elite**, then **Leaderboard** to inspect the archived scores and prizes or **Start ranked** to play. Choose **Standard** to return to regular archive play. Selecting **Map only** also turns Ranked off. Ranked is solo only. It disables powers, Insta-Monkeys, Double Cash and Fast Track. **Rewards** controls both boss tier rewards and [placement prizes](#placement-prizes).
 
 After tier 5, the comparison shows your estimated position, the players around you, your personal best and a target for beating the next archived result. Click a top 10, 50, 100 or 1,000 cutoff to jump there when its page is available. Use the arrows or scroll wheel to browse. **My run** returns to your most recent result.
 
 - **Fastest Time** compares game times in milliseconds. **Least Cash** and **Least Tiers** use game time to break ties. Higher boss tiers come first. Identical results share a projected place because a replay cannot reproduce the original submission order.
 - The bundled snapshot covers 19 events and 38 solo leaderboards. 26 include the first 1,000 entries. The other 12 stop at a gap. Ten of those also have a separate 1,000th-place cutoff. A missing page produces a range or a limit on the estimate. A cutoff alone cannot identify every player between two ranks.
-- Historical results use the [BTD6 Open Data archive](https://btd6data.com/bosses). Snapshots can differ from later official results. Replays use the installed game balance. The mod never submits a historical run or awards placement prizes.
+- Historical results use the [BTD6 Open Data archive](https://btd6data.com/bosses). Snapshots can differ from later official results. Replays use the installed game balance. The mod never submits a historical run or awards official ranked medals.
 - Last runs and personal bests are local to this PC under `UserData/BossArchiveRanked/Records`. Each profile, event, difficulty and scoring method has its own record. The experimental profile copy covers wins and claim markers only.
 
 ### Completed events
@@ -84,9 +84,26 @@ The archive lacks a complete weekly reward history. It uses a [standard boss eve
 | 4 | 100 MM, 5 trophies, Banana Farmer, T2 Insta | 200 MM, 15 trophies, Super Monkey Storm, T3 Insta |
 | 5 | 125 MM, 25 trophies, Tech Bot, T3 Insta, medal | 250 MM, 50 trophies, Monkey Boost, T4 Insta, Elite medal |
 
-If a Collection Event is active at the start of the run and when you defeat tier 5, the mod adds 35 collection items on Normal or 70 on Elite. The mod uses the game's reward system. Online services determine whether trophies and other online rewards are credited. The archive does not submit historical scores or grant leaderboard prizes.
+If a Collection Event is active at the start of the run and when you defeat tier 5, the mod adds 35 collection items on Normal or 70 on Elite. The mod uses the game's reward system. Online services determine whether trophies and other online rewards are credited.
 
 The mod tracks each claim once per profile, event, difficulty, and tier in `BloonsTD6/UserData/BossArchiveClaims`. A green check means the mod processed that tier. An exclamation mark indicates an interrupted claim that the mod will not automatically retry. The [experimental profile copy](#experimental-profile-copy) includes both kinds of markers.
+
+### Placement prizes
+
+With **Rewards** enabled, your first qualifying solo **Historical Ranked** win earns one extra prize per profile, event and difficulty. Only the best bracket reached on that run pays out. For example, finishing 42nd earns the top 50 prize. Improving to 8th later earns no further prize on that difficulty. You can practice with **Rewards** off to keep the prize available. Previously claimed tier rewards do not affect eligibility.
+
+Boss Archive uses its own prize table for all archived events. The victory comparison shows the outcome of the current run. Viewing the leaderboard and loading a previous personal best never grant items.
+
+| Estimated place | Monkey Money | Normal trophies | Elite trophies | Other items |
+| --- | ---: | ---: | ---: | --- |
+| 1–10 | 500 | 30 | 40 | T4 Insta, Cash Drop |
+| 11–50 | 450 | 25 | 30 | T3 Insta, Cash Drop |
+| 51–100 | 400 | 20 | 25 | T3 Insta |
+| 101–1,000 | 300 | 10 | 15 | T2 Insta |
+
+Ties qualify. On a partial board, only a bracket confirmed by the available scores can pay out. If the first 125 entries and the 1,000th cutoff are available, a score between those two boundaries earns the top 1,000 prize. Without the cutoff, a result behind the last available entry leaves the prize open for another run.
+
+Use version 1.3.0 or later on both PCs to include placement claims in the [experimental profile copy](#experimental-profile-copy). Offline or unsynced profiles may have different claim histories.
 
 ## Which rules are included?
 

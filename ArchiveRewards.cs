@@ -83,6 +83,57 @@ internal static class ArchiveRewards
         return loot.Convert(null);
     }
 
+    static bool Matches(InGame game,Attempt run)
+    {
+        var data=InGameData.CurrentGame;
+        return run!=null && game.GameType==GameType.BossChallenge && run.User==Profile &&
+            data?.bossData!=null && data.gameType==GameType.BossChallenge &&
+            data.gameEventId==run.GameEvent && data.selectedMap==run.Event.map &&
+            data.bossData.bossBloon==run.Boss && data.bossData.bossEliteMode==run.Elite;
+    }
+    const string Claimed="Placement prize already claimed", Interrupted="Placement claim interrupted · Check your profile";
+    public static string PrizeStatus(RankBoard board)
+    {
+        var user=Profile;
+        if(string.IsNullOrWhiteSpace(user))return "No player profile";
+        var key=ClaimLedger.PlacementKey(user,board.Id,board.Elite);
+        return ClaimLedger.Status(DirectoryPath,key) switch{
+            1=>Claimed,-1=>Interrupted,
+            _=>ArchiveMod.Rewards.Value?"One prize on your first qualifying win":"Rewards off"
+        };
+    }
+    // Only a fresh tier 5 score can reach this path, including a delayed score on victory.
+    public static string AwardPlacement(InGame game,RankBoard board,RankedScore score,string user)
+    {
+        bool reserved=false;
+        try{
+            var run=current;
+            var data=InGameData.CurrentGame;
+            if(!Matches(game,run) || game.IsCoop || run.User!=user || !ReferenceEquals(run.Board,board) ||
+               run.Event.id!=board.Id || run.Elite!=board.Elite || !data.bossData.bossRankedMode ||
+               data.scoringType.ToString()!=board.Mode)return "Placement prize unavailable";
+            if(!run.Rewards || !ArchiveMod.Rewards.Value)return "Rewards off";
+            string key=ClaimLedger.PlacementKey(user,board.Id,board.Elite);
+            if(ClaimLedger.Status(DirectoryPath,key)!=0)return PrizeStatus(board);
+            int bracket=board.RewardBracket(score);
+            var plan=RewardPlan.Placement(bracket,board.Elite);
+            if(plan==null)return board.Rows.Length<RankBoard.Limit && board.Thousandth==null?
+                "No prize · Placement beyond the archived results is unknown":"No prize · Outside top 1,000";
+            var loot=Build(plan,run.Boss,run.Elite);
+            if(loot==null || loot.Count==0)return "Placement prize unavailable";
+            reserved=ClaimLedger.Reserve(DirectoryPath,key);
+            if(!reserved)return PrizeStatus(board);
+            loot.Apply(LootFrom.ingameVictory);
+            game.Player.Save();
+            ClaimLedger.Complete(DirectoryPath,key);
+            MelonLogger.Msg($"[Boss Archive] {board.Id} elite={board.Elite} top {bracket} prize applied.");
+            return $"Top {bracket} prize · {plan.Prize}";
+        }catch(Exception ex){
+            MelonLogger.Warning("[Boss Archive] Placement prize error: "+ex.Message);
+            return reserved?Interrupted:"Placement prize unavailable";
+        }
+    }
+
     [HarmonyPatch(typeof(InGameData),nameof(InGameData.CreateNewInstance))]
     static class NewGame { static void Prefix()=>Reset(); }
 
@@ -99,15 +150,13 @@ internal static class ArchiveRewards
             if(run==null || tier is <1 or >5)return;
             bool changed=false;
             try{
-                if(__instance.GameType!=GameType.BossChallenge || run.User!=Profile)return;
+                if(!Matches(__instance,run))return;
                 var data=InGameData.CurrentGame;
-                if(data?.bossData==null || data.gameType!=GameType.BossChallenge ||
-                    data.gameEventId!=run.GameEvent || data.selectedMap!=run.Event.map ||
-                    data.bossData.bossBloon!=run.Boss || data.bossData.bossEliteMode!=run.Elite)return;
                 if(tier==5){
                     if(run.Board!=null && !run.Scored && !__instance.IsCoop && data.bossData.bossRankedMode &&
                        data.scoringType.ToString()==run.Board.Mode){
                         run.Scored=RankedResults.Finish(__instance,run.Event,run.Board,run.User);
+                        changed=true;
                     }
                     try{
                         ArchiveProgress.Record(DirectoryPath,run.User,run.Event.id,run.Elite,tier);

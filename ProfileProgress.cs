@@ -96,7 +96,7 @@ internal static class ProfileProgress
                     }
                     throw;
                 }
-                MelonLogger.Msg($"[Boss Archive] Saved profile copy on {target.mapName} ({copy.Count} difficulty records).");
+                MelonLogger.Msg($"[Boss Archive] Saved profile copy on {target.mapName} ({copy.Count} progress records).");
             }
             Status="Profile copy · "+target.mapName;
         }catch(Exception ex){

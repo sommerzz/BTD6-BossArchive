@@ -508,7 +508,7 @@ internal sealed class Browser
             Label(card,"Choose another difficulty or return to standard play.",0,-50,1060,48,26,Pale);
         }else{
             var scores=RankStore.Read(Il2CppAssets.Scripts.Unity.Game.Player?.ID,board);
-            Label(card,e.Score(elite)+" · Solo",0,49,991,42,27,Pale);
+            Label(card,e.Score(elite)+" · Solo · "+ArchiveRewards.PrizeStatus(board),0,49,991,42,27,Pale);
             int last=board.Rows.Length;
             var cutoff=board.Thousandth??board.Rows[^1];
             void Stat(int x,string title,string result,Color color){

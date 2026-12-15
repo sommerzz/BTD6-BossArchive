@@ -45,6 +45,40 @@ try{
         $at=$time.Rows[$i-1]
         if($boardType.GetMethod('Position').Invoke($time,@($at)) -gt $i){throw "Incorrect cutoff $i"}
     }
+    $bracket=$boardType.GetMethod('RewardBracket')
+    $plan=$Assembly.GetType('BossArchive.RewardPlan',$true).GetMethod('Placement')
+    $sampleRows=[Array]::CreateInstance($scoreType,1000)
+    foreach($i in 1..1000){$sampleRows[$i-1]=New-Score ($i*1000)}
+    $ctor=$boardType.GetConstructors()[0]
+    $complete=$ctor.Invoke(@('sample',$false,'GameTime',$sampleRows,$null))
+    foreach($test in @(@(1,10),@(10,10),@(11,50),@(50,50),@(51,100),@(100,100),@(101,1000),@(1000,1000),@(1001,0))){
+        $place,$expected=$test
+        if($bracket.Invoke($complete,@((New-Score ($place*1000)))) -ne $expected){throw "Wrong prize for tie at $place"}
+    }
+    $prefix=[Array]::CreateInstance($scoreType,25)
+    [Array]::Copy($sampleRows,$prefix,25)
+    $short=$ctor.Invoke(@('sample',$false,'GameTime',$prefix,$null))
+    $unfinished=$scoreType.GetConstructors()[0].Invoke(@('You',4,1L,0L))
+    if($bracket.Invoke($short,@((New-Score 25000))) -ne 50 -or
+       $bracket.Invoke($short,@((New-Score 25001))) -ne 0 -or
+       $bracket.Invoke($complete,@($unfinished)) -ne 0 -or
+       $bracket.Invoke($complete,@((New-Score 0))) -ne 0 -or
+       $bracket.Invoke($cash,@((New-Score 480914 1))) -ne 1000 -or
+       $bracket.Invoke($cash,@((New-Score 480916 1))) -ne 0 -or
+       $bracket.Invoke($cash,@((New-Score 1 0))) -ne 0 -or
+       $bracket.Invoke($tiers,@((New-Score 39 1))) -ne 10){throw 'Unsafe partial or invalid placement award'}
+    foreach($test in @(@(10,500,30,40,4),@(50,450,25,30,3),@(100,400,20,25,3),@(1000,300,10,15,2))){
+        $place,$money,$normal,$hard,$insta=$test
+        foreach($elite in $false,$true){
+            $reward=$plan.Invoke($null,@($place,$elite))
+            $trophies=if($elite){$hard}else{$normal}
+            $power=if($place -le 50){'CashDrop'}else{$null}
+            if($reward.Money -ne $money -or $reward.Trophies -ne $trophies -or $reward.Insta -ne $insta -or
+               $reward.Power -ne $power -or $reward.Badge -or $reward.Collection){throw "Wrong top $place prize"}
+        }
+    }
+    if($plan.Invoke($null,@(0,$false))){throw 'Prize awarded outside the top 1,000'}
+    'Verified placement prizes, tied cutoffs, missing results and incomplete runs'
     $save=$store.GetMethod('Save');$read=$store.GetMethod('Read')
     foreach($ms in 150000,140000,170000){$null=$save.Invoke($null,@('user1',$time,(New-Score $ms)))}
     $saved=$read.Invoke($null,@('user1',$time))

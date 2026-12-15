@@ -8,6 +8,7 @@ namespace BossArchive;
 
 // A profile-bound, add-only set. No player names, save paths or reward objects.
 // Each event/difficulty has five paid bits, five interrupted bits and one win bit.
+// A separate hash uses the first claim bit for placement, preserving the BA1 format.
 internal sealed class ProgressCopy
 {
     const int Win=1<<10, TierFive=1<<4, Paid=31, RecordBytes=14, TagBytes=16;
@@ -76,6 +77,18 @@ internal sealed class ProgressCopy
         if(Directory.Exists(directory))
             foreach(string file in Directory.EnumerateFiles(directory))files.Add(Path.GetFileName(file));
         int imported=0;
+        int MergeClaim(string key,int bit,int remote)
+        {
+            int status=files.Contains(key+".claim")?ClaimLedger.Status(directory,key):0;
+            if(status==1)return bit;
+            if(status<0)return bit<<5;
+            if((remote & (bit | (bit<<5)))!=0){
+                if(!ClaimLedger.Reserve(directory,key))throw new IOException("Cannot import claim");
+                if((remote & bit)!=0)ClaimLedger.Complete(directory,key);
+                imported++;
+            }
+            return 0;
+        }
         foreach(var e in events){
             if(string.IsNullOrWhiteSpace(e.id))continue;
             for(int mode=0;mode<2;mode++){
@@ -87,15 +100,7 @@ internal sealed class ProgressCopy
                 int local=won?Win:0;
                 for(int tier=1;tier<=5;tier++){
                     string key=tier==5?finalKey:ClaimLedger.Key(profile,e.id,elite,tier);
-                    int bit=1<<(tier-1);
-                    int status=files.Contains(key+".claim")?ClaimLedger.Status(directory,key):0;
-                    if(status==1)local|=bit;
-                    if(status<0)local|=bit<<5;
-                    if(status==0 && (remote & (bit | (bit<<5)))!=0){
-                        if(!ClaimLedger.Reserve(directory,key))throw new IOException("Cannot import claim");
-                        if((remote & bit)!=0)ClaimLedger.Complete(directory,key);
-                        imported++;
-                    }
+                    local|=MergeClaim(key,1<<(tier-1),remote);
                 }
                 // A legacy tier 5 payment proves a clear even if this device
                 // already has an interrupted claim. Leave that claim untouched.
@@ -106,6 +111,10 @@ internal sealed class ProgressCopy
                     imported++;
                 }
                 Add(id,local);
+                string prizeKey=ClaimLedger.PlacementKey(profile,e.id,elite);
+                string prizeId=prizeKey[..24];
+                records.TryGetValue(prizeId,out int prize);
+                Add(prizeId,MergeClaim(prizeKey,1,prize));
             }
         }
         return imported;

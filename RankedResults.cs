@@ -16,7 +16,7 @@ namespace BossArchive;
 
 internal static class RankedResults
 {
-    sealed record Receipt(Event Event,RankBoard Board,PersonalScores Scores,string User,bool Saved);
+    sealed record Receipt(Event Event,RankBoard Board,PersonalScores Scores,string User,bool Saved,string Award=null);
     static Receipt pending;
     static BossVictoryScreen victory;
     static RankPanel panel;
@@ -40,10 +40,11 @@ internal static class RankedResults
             };
             var score=new RankedScore("You",5,value,board.Mode=="GameTime"?0:ms);
             if(!score.Valid(board.Mode) || ms<=0)throw new InvalidOperationException("Invalid challenge score");
+            string award=ArchiveRewards.AwardPlacement(game,board,score,user);
             try{
-                pending=new(e,board,RankStore.Save(user,board,score),user,true);
+                pending=new(e,board,RankStore.Save(user,board,score),user,true,award);
             }catch(Exception ex){
-                pending=new(e,board,new PersonalScores(score,score),user,false);
+                pending=new(e,board,new PersonalScores(score,score),user,false,award);
                 MelonLogger.Warning("[Boss Archive] Record not saved: "+ex.Message);
             }
             MelonLogger.Msg($"[Boss Archive] {e.id} {board.Mode}: {score.Display(board.Mode)} · {board.Placement(score)}");
@@ -80,6 +81,7 @@ internal static class RankedResults
                 pending=null;
                 var game=InGame.instance;
                 if(!game || game.IsCoop || !Finish(game,receipt.Event,receipt.Board,receipt.User,false))return;
+                ArchiveRewards.SyncProgress();
                 receipt=pending;
             }
             victory=screen;
@@ -87,7 +89,7 @@ internal static class RankedResults
             var canvas=screen.GetComponentInParent<Canvas>().rootCanvas;
             var view=canvas.GetComponent<RectTransform>();
             float scale=Math.Min(view.rect.width/1920f,view.rect.height/1080f);
-            panel=new RankPanel(view,screen.defeatedBossTxt,receipt.Event,receipt.Board,receipt.Scores,scale,receipt.Saved);
+            panel=new RankPanel(view,screen.defeatedBossTxt,receipt.Event,receipt.Board,receipt.Scores,scale,receipt.Saved,receipt.Award);
         }catch(Exception ex){
             Reset();
             MelonLogger.Warning("[Boss Archive] Victory comparison unavailable: "+ex.Message);
@@ -111,7 +113,7 @@ internal sealed class RankPanel
         Mint=new Color32(153,255,164,255),Ink=new Color32(20,49,84,255),Blue=new Color32(29,72,120,255);
     public bool Visible=>root && root.gameObject.activeInHierarchy;
     public void Close(){if(root){root.gameObject.SetActive(false);UObject.Destroy(root.gameObject);}}
-    public RankPanel(Transform parent,TMP_Text template,Event e,RankBoard data,PersonalScores scores,float scale=1,bool saved=true)
+    public RankPanel(Transform parent,TMP_Text template,Event e,RankBoard data,PersonalScores scores,float scale=1,bool saved=true,string award=null)
     {
         font=template;
         board=data;
@@ -142,10 +144,12 @@ internal sealed class RankPanel
                 int x=-450+i++*300;
                 var target=place<=board.Rows.Length?board.Rows[place-1]:place==1000?board.Thousandth:null;
                 var card=place<=board.Rows.Length?
-                    Button(box,S.BlueBtnLong,"",x,148,290,92,()=>Jump(rank-1+(MyIndex>=0 && MyIndex<rank?1:0))):
-                    Bar(box,x,148,288,86,Ink);
-                Text(card,"Top "+place,0,19,251,35,24,Gold);
-                Text(card,target==null?"No data":target.Display(board.Mode),0,-15,249,37,24,Color.white);
+                    Button(box,S.BlueBtnLong,"",x,148,290,102,()=>Jump(rank-1+(MyIndex>=0 && MyIndex<rank?1:0))):
+                    Bar(box,x,148,288,100,Ink);
+                var prize=RewardPlan.Placement(place,board.Elite);
+                Text(card,"Top "+place,0,28,251,28,23,Gold);
+                Text(card,target==null?"No cutoff":target.Display(board.Mode),0,1,249,28,23,Color.white);
+                Text(card,$"{prize.Money} MM · {prize.Trophies} trophies",0,-25,247,25,20,Mint);
             }
             Button(box,S.BlueBtnLong,"Top", -497,-272,198,68,()=>Jump(0));
             if(run!=null)Button(box,S.GreenBtnLong,"My run",-275,-272,215,68,()=>Jump(MyIndex));
@@ -153,7 +157,8 @@ internal sealed class RankPanel
             Button(box,S.BlueBtn,">",555,-272,73,68,()=>Scroll(VisibleRows));
             string coverage=board.Rows.Length==1000?"Top 1,000":"Partial · First "+board.Rows.Length+
                 (board.Thousandth==null?"":" + #1,000 cutoff");
-            Text(box,coverage+"   /   Estimated solo rank · Current balance · No submissions",0,-348,1160,50,24,Pale);
+            Text(box,award??ArchiveRewards.PrizeStatus(board)+" · T2–4 Insta · Top 50 also gets Cash Drop",0,-331,1160,37,25,Gold);
+            Text(box,coverage+"   /   Estimated solo rank · Current balance · No submissions",0,-366,1160,32,22,Pale);
             Scroll(Math.Max(0,MyIndex-2));
         }catch{Close();throw;}
     }

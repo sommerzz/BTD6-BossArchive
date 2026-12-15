@@ -117,6 +117,15 @@ public sealed record RankBoard(string Id,bool Elite,string Mode,RankedScore[] Ro
         while(i<Rows.Length && Rows[i].Against(score)<0)i++;
         return i+1;
     }
+    public int RewardBracket(RankedScore score)
+    {
+        if(score?.Tier!=5 || !Supported(Id,Mode) || !score.Valid(Mode) ||
+           (Mode!="GameTime" && score.Time<=0))return 0;
+        int rank=Position(score);
+        // Insertion after the last consecutive row is only a lower bound on rank.
+        if(rank>Rows.Length)return Thousandth!=null && score.Against(Thousandth)<=0?1000:0;
+        return rank switch{<=10=>10,<=50=>50,<=100=>100,_=>1000};
+    }
     public string Placement(RankedScore score)
     {
         int place=Position(score);
