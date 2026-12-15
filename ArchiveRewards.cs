@@ -40,8 +40,13 @@ internal static class ArchiveRewards
         var profile=Profile;
         return string.IsNullOrWhiteSpace(profile)?0:ClaimLedger.Status(DirectoryPath,ClaimLedger.Key(profile,e.id,elite,tier));
     }
-    public static System.Collections.Generic.Dictionary<string,(bool Normal,bool Elite)> Completions()=>
-        ArchiveProgress.Snapshot(DirectoryPath,Profile,ArchiveMod.Events);
+    public static System.Collections.Generic.Dictionary<string,(bool Normal,bool Elite)> Completions()
+    {
+        string user=Profile;
+        var wins=ArchiveProgress.Snapshot(DirectoryPath,user,ArchiveMod.Events);
+        OfficialWins.Include(wins,user,ArchiveMod.Events);
+        return wins;
+    }
     public static void Begin(Event e,BossType boss,bool elite,string gameEvent)
     {
         try{

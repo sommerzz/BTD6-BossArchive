@@ -23,7 +23,7 @@ internal sealed class Browser
 {
     readonly BossEventScreen screen;
     readonly RectTransform root;
-    RectTransform overlay,panel,bossMenu;
+    RectTransform overlay,panel,dropdown;
     BossFilter choices;
     ArchiveView view;
     readonly ArchiveScroll scroll=new();
@@ -89,7 +89,7 @@ internal sealed class Browser
         overlay=panel=null;
     }
     public void Back(){
-        if(bossMenu){CloseBossMenu();return;}
+        if(dropdown){CloseMenu();return;}
         if(Location?.BackToList!=true){Hide();return;}
         view=ArchiveView.List;
         notice=null;
@@ -119,8 +119,8 @@ internal sealed class Browser
         return true;
     }
     bool Included(Event e){
-        if(!completions.TryGetValue(e.id,out var won))return true;
-        return !ArchiveProgress.Hidden(won.Normal,won.Elite,ArchiveMod.HideNormal.Value,ArchiveMod.HideElite.Value);
+        completions.TryGetValue(e.id,out var won);
+        return ArchiveProgress.Matches(ProgressMode,won.Normal,won.Elite);
     }
     static Sprite SpriteOf(GameObject go){
         if(!go)return null;
@@ -160,14 +160,15 @@ internal sealed class Browser
     void Tab(int t){category=t;year=0;boss=-1;Filter();}
     void Filter(){scroll.Reset(0,0);preview=null;notice=null;Render();}
     void ClearRows(){
-        bossMenu=null;
+        dropdown=null;
+        openMenu=MenuKind.None;
         Array.Clear(rows,0,rows.Length);
         content=thumb=null;
         range=null;
         firstRow=rangeStart=-1;
     }
     public void Keyboard(){
-        if(view!=ArchiveView.List || !content || bossMenu)return;
+        if(view!=ArchiveView.List || !content || dropdown)return;
         if(Input.GetKeyDown(KeyCode.RightArrow))scroll.Page(1);
         else if(Input.GetKeyDown(KeyCode.LeftArrow))scroll.Page(-1);
         else scroll.Wheel(Input.mouseScrollDelta.y);
@@ -188,26 +189,31 @@ internal sealed class Browser
         action.targetGraphic=mask;
         action.onClick.AddListener((UnityAction)onClick);
     }
-    void Check(Transform parent,string title,MelonLoader.MelonPreferences_Entry<bool> setting,int x,int y,int w,bool filter=false)
+    void Check(Transform parent,string title,MelonLoader.MelonPreferences_Entry<bool> setting,int x,int y,int w)
     {
         var field=Rect(title,parent,x,y,w,58);
-        int size=filter?40:46;
+        const int size=46;
         int left=(size-w)/2;
         Art(field,S.BlueInsertPanelRound,left,0,size,size,true);
         if(setting.Value)Art(field,S.TickGreenIcon,left,2,size-4,size-4);
-        Label(field,title,(size+8)/2,1,w-size-12,46,filter?24:27,setting.Value?Mint:Color.white,true);
+        Label(field,title,(size+8)/2,1,w-size-12,46,27,setting.Value?Mint:Color.white,true);
         Hit(field,title,0,0,w,58,()=>{
             setting.Value=!setting.Value;
             MelonLoader.MelonPreferences.Save();
             notice=null;
-            if(filter)Filter();else Render();
+            Render();
         });
     }
+    enum MenuKind { None, Year, Boss, Progress }
+    MenuKind openMenu;
+    int[] years;
+    int ProgressMode=>Math.Clamp(ArchiveMod.ProgressFilter.Value,0,ArchiveProgress.Filters.Length-1);
+    const int FilterY=258;
+    static int Center(MenuKind kind)=>kind switch{MenuKind.Year=>-121,MenuKind.Boss=>164,_=>570};
+
     void ListHeader(Event[] all,Event[] available)
     {
-        // Keep global settings on the title line. All list controls below
-        // stay in place as the user changes tabs or toggles a filter.
-        const int top=344,filters=258,buttonHeight=68;
+        const int top=344;
         Label(panel,"Boss Archive",-542,top,500,72,52,Color.white,true);
         Check(panel,"Rewards",ArchiveMod.Rewards,290,top,204);
         Check(panel,"Show scoring",ArchiveMod.ShowScoring,563,top,278);
@@ -217,67 +223,88 @@ internal sealed class Browser
             int k=i;
             var count=available.Count(e=>(e.source=="Map only")== (k==1));
             ButtonAt(panel,k==category?S.YellowBtnLong:S.BlueBtnLong,
-                (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-656+k*284,filters,272,buttonHeight);
+                (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-665+k*268,FilterY,254,68);
         }
-        var years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1))
+        years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1))
             .Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
-        ButtonAt(panel,S.BlueBtnLong,year==0?"All years":year.ToString(),()=>{
-            year=years[(Array.IndexOf(years,year)+1)%years.Length];Filter();
-        },-111,filters,190,buttonHeight);
-        var choose=ButtonAt(panel,boss<0?S.BlueBtnLong:S.YellowBtnLong,"",OpenBossMenu,136,filters,280,buttonHeight);
-        Art(choose,S.Filter,-106,2,37,37);
-        Label(choose,boss<0?"All bosses":bosses[boss],21,3,196,49,30,Color.white);
-
-        var wins=Tint(panel,549,filters,486,buttonHeight,Dark);
-        Label(wins,"Hide wins",-153,1,144,42,24,Pale);
-        Check(wins,"Normal",ArchiveMod.HideNormal,8,0,156,true);
-        Check(wins,"Elite",ArchiveMod.HideElite,166,0,122,true);
+        Dropdown(MenuKind.Year,year==0?"All years":year.ToString(),202,year!=0);
+        Dropdown(MenuKind.Boss,boss<0?"All bosses":bosses[boss],330,boss>=0);
+        Dropdown(MenuKind.Progress,ArchiveProgress.Filters[ProgressMode],444,ProgressMode!=0);
     }
-    void CloseBossMenu()
+    void Dropdown(MenuKind kind,string text,int width,bool active)
     {
-        if(!bossMenu)return;
-        bossMenu.gameObject.SetActive(false);
-        UObject.Destroy(bossMenu.gameObject);
-        bossMenu=null;
+        var button=ButtonAt(panel,S.BlueBtnLong,"",()=>OpenMenu(kind),Center(kind),FilterY,width,68);
+        Label(button,text,-17,3,width-62,48,30,active?Gold:Color.white);
+        var arrow=Label(button,">",width/2-31,2,34,34,28,Color.white);
+        arrow.rectTransform.localRotation=Quaternion.Euler(0,0,-90);
     }
-    void OpenBossMenu()
+    void CloseMenu()
     {
-        if(bossMenu || !Visible || view!=ArchiveView.List)return;
+        openMenu=MenuKind.None;
+        if(!dropdown)return;
+        dropdown.gameObject.SetActive(false);
+        UObject.Destroy(dropdown.gameObject);
+        dropdown=null;
+    }
+    void Choose(MenuKind kind,int index)
+    {
+        CloseMenu();
+        if(kind==MenuKind.Boss)boss=index-1;
+        else if(kind==MenuKind.Year)year=years[index];
+        else{
+            ArchiveMod.ProgressFilter.Value=index;
+            MelonLoader.MelonPreferences.Save();
+        }
+        Filter();
+    }
+    void OpenMenu(MenuKind kind)
+    {
+        if(dropdown || !Visible || view!=ArchiveView.List)return;
         scroll.Reset(list.Length,scroll.Offset);
-        bossMenu=Rect("Boss filter",panel,0,0,1672,820);
-        Hit(bossMenu,"Dismiss boss filter",0,0,6000,3200,CloseBossMenu);
-        int lines=(bosses.Length+2)/2;
-        float step=Math.Min(98f,528f/lines);
-        float height=lines*step+34;
-        var menu=Art(bossMenu,S.MainBGPanelGrey,136,216-height/2,804,height,true);
+        openMenu=kind;
+        dropdown=Rect("Archive dropdown",panel,0,0,1672,820);
+        Hit(dropdown,"Dismiss filter",0,0,6000,3200,CloseMenu);
+        bool byBoss=kind==MenuKind.Boss,byYear=kind==MenuKind.Year;
+        int selected=byBoss?boss+1:byYear?Array.IndexOf(years,year):ProgressMode;
+        int count=byBoss?bosses.Length+1:byYear?years.Length:ArchiveProgress.Filters.Length;
+        int width=byBoss?458:byYear?250:444;
+        float step=Math.Min(65f,510f/count);
+        float height=count*step+28;
+        var menu=Art(dropdown,S.MainBGPanelGrey,Center(kind),215-height/2,width,height,true);
         menu.GetComponent<Image>().raycastTarget=true;
-        for(int i=-1;i<bosses.Length;i++){
-            int index=i,slot=i+1;
-            string name=i<0?null:bosses[i];
-            int count=choices.Select(name).Length;
-            float y=(lines-1)*step/2-(slot/2)*step;
-            var item=ButtonAt(menu,i==boss?S.YellowBtnLong:S.BlueBtnLong,"",()=>{
-                CloseBossMenu();
-                if(index==boss)return;
-                boss=index;
-                Filter();
-            },slot%2==0?-191:191,y,372,step-8);
-            if(i<0)Art(item,S.BossChallenge,-140,2,65,65);
-            else{
-                var icon=Rect("Boss",item,-140,2,72,70).gameObject.AddComponent<Image>();
-                icon.preserveAspect=true;
-                icon.raycastTarget=false;
-                icon.SetSprite(GameData.Instance.bosses.GetBossData(Enum.Parse<BossType>(name)).eventIcon);
+        for(int i=0;i<count;i++){
+            int index=i;
+            bool current=i==selected;
+            string text=byBoss?(i==0?"All bosses":bosses[i-1]):
+                byYear?(i==0?"All years":years[i].ToString()):ArchiveProgress.Filters[i];
+            var row=Tint(menu,0,((count-1)*.5f-i)*step,width-26,step-4,current?Teal:Dark);
+            float left=-(width-26)/2f;
+            float size=Math.Min(37,step-12);
+            Art(row,S.BlueInsertPanelRound,left+34,0,size,size,true);
+            if(current)Art(row,S.TickGreenIcon,left+34,1,size-1,size-1);
+            if(byBoss){
+                float iconSize=Math.Min(56,step-6);
+                if(i==0)Art(row,S.BossChallenge,left+91,0,iconSize,iconSize);
+                else{
+                    var icon=Rect("Boss",row,left+91,0,iconSize,iconSize).gameObject.AddComponent<Image>();
+                    icon.preserveAspect=true;
+                    icon.raycastTarget=false;
+                    icon.SetSprite(GameData.Instance.bosses.GetBossData(Enum.Parse<BossType>(text)).eventIcon);
+                }
+                int total=choices.Select(i==0?null:text).Length;
+                Label(row,total.ToString(),-left-42,1,67,step-10,25,Pale);
             }
-            Label(item,name??"All bosses",3,3,203,54,29,Color.white,true);
-            Tint(item,135,2,66,48,Ink);
-            Label(item,count.ToString(),135,3,58,42,25,count>0?Color.white:Pale);
+            float start=left+(byBoss?127:66),end=-left-(byBoss?82:16);
+            Label(row,text,(start+end)/2,1,end-start,step-8,28,current?Mint:Color.white,true);
+            Hit(row,text,0,0,width-26,step,()=>{
+                if(current)CloseMenu();else Choose(kind,index);
+            });
         }
     }
     public void Render()
     {
         if(!Visible)return;
-        bool reopen=bossMenu!=null;
+        var reopen=openMenu;
         ClearRows();
         if(panel){panel.gameObject.SetActive(false);UObject.Destroy(panel.gameObject);}
         // Reserve the bottom of the screen for the game's foreground controls.
@@ -320,7 +347,7 @@ internal sealed class Browser
         range=Label(panel,"",581,-359,240,57,30,Color.white);
         ButtonAt(panel,S.BlueBtn,">",()=>scroll.Page(1),754,-359,76,65);
         PositionRows();
-        if(reopen)OpenBossMenu();
+        if(reopen!=MenuKind.None)OpenMenu(reopen);
     }
     void PositionRows()
     {

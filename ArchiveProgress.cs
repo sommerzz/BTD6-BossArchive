@@ -13,8 +13,15 @@ internal static class ArchiveProgress
     public static bool InitialHide(bool enabled,int mode,bool elite)=>
         enabled && (mode==0 || mode==(elite?2:1));
 
-    public static bool Hidden(bool normal,bool elite,bool hideNormal,bool hideElite)=>
-        (normal && hideNormal) || (elite && hideElite);
+    public static readonly string[] Filters={"All progress","Show completed","Show Normal wins",
+        "Show Elite wins","Hide completed","Hide Normal wins","Hide Elite wins"};
+    public static int InitialFilter(bool hideNormal,bool hideElite)=>
+        hideNormal?(hideElite?4:5):(hideElite?6:0);
+    public static bool Matches(int filter,bool normal,bool elite)=>filter switch{
+        1=>normal || elite, 2=>normal, 3=>elite,
+        4=>!normal && !elite, 5=>!normal, 6=>!elite,
+        _=>true
+    };
 
     // Look up the files once when opening the list. Filtering and recycling
     // rows must not touch the disk as the user scrolls.

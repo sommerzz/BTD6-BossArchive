@@ -17,6 +17,11 @@ namespace Il2CppAssets.Scripts.Models {
     enum GameType { Standard, BossChallenge }
 }
 namespace Il2CppAssets.Scripts.Models.Profile {
+    sealed class BossModeData { public bool hasCompleted; }
+    sealed class BossEventData {
+        public string eventId;
+        public BossModeData normal,elite;
+    }
     sealed class MapSaveDataModel {
         public GameType gameType=GameType.Standard;
         public string mapName="AlpineRun";
@@ -26,6 +31,7 @@ namespace Il2CppAssets.Scripts.Models.Profile {
     sealed class ProfileModel {
         public IntPtr Pointer=new IntPtr(100);
         public string ownerID="fixture";
+        public List<BossEventData> bossesEventData=new();
         public Dictionary<string,MapSaveDataModel> savedMaps=new();
     }
 }
@@ -43,7 +49,10 @@ namespace Il2CppAssets.Scripts.Unity {
     }
 }
 namespace BossArchive {
-    sealed class Event { public string id="msi6n2qi"; }
+    sealed class Event {
+        public string id="msi6n2qi",boss="dreadbloon",source="Open Data",tag="";
+        public int n=37;
+    }
     sealed class Setting { public bool Value=true; }
     static class ArchiveMod {
         public static readonly Setting ProfileCopy=new();
@@ -52,7 +61,43 @@ namespace BossArchive {
         public static bool MainMenuReady()=>ready;
     }
     public static class ProfileCopyFixture {
+        static void CheckHistory(){
+            var player=Game.Player;
+            var old=new Event{id="lych-2022-09-24",boss="lych",n=23,source="Map only"};
+            var events=new[]{
+                new Event(),old,
+                new Event{id="partial",boss="phayze",n=2},
+                new Event{id="ambiguous-a",boss="lych",n=5,source="Wiki"},
+                new Event{id="ambiguous-b",boss="lych",n=5,source="Wiki"},
+                new Event{id="special",boss="lych",n=6,source="Wiki",tag="special"},
+                new Event{id="Lych4_mx9p70l0",boss="lych",n=4},
+                new Event{id="first",boss="vortex",n=1,source="Wiki"},
+                new Event{id="unrelated",boss="vortex",n=11,source="Wiki"}
+            };
+            var complete=new BossModeData{hasCompleted=true};
+            var history=player.Data.bossesEventData;
+            history.AddRange(new BossEventData[]{
+                new(){eventId="msi6n2qi",elite=complete},
+                new(){eventId="partial",normal=new BossModeData()},
+                new(){eventId="Lych23_a12bc345",normal=complete},
+                new(){eventId="Lych5",normal=complete},
+                new(){eventId="Lych6",normal=complete},
+                new(){eventId="Lych4_other123",normal=complete},
+                new(){eventId="Vortex11",elite=complete},
+                new(){eventId="Vortex1_invalid",normal=complete},
+                new(){eventId="unknown",elite=complete},null
+            });
+            var wins=new Dictionary<string,(bool Normal,bool Elite)>{{"msi6n2qi",(true,false)}};
+            OfficialWins.Include(wins,"another-player",events);
+            if(wins.Count!=1 || wins["msi6n2qi"].Elite)throw new Exception("Cross-profile result");
+            OfficialWins.Include(wins,player.ID,events);
+            if(wins.Count!=3 || wins["msi6n2qi"]!=(true,true) || wins[old.id]!=(true,false) ||
+               wins["unrelated"]!=(false,true) || player.calls!=0 || history.Count!=10)
+                throw new Exception("Incorrect official results");
+            history.Clear();
+        }
         public static void Run(){
+            CheckHistory();
             const string key="sommerzz.BossArchive.progress.v1";
             var dir=Path.Combine(Path.GetTempPath(),"ArchiveTest-"+Guid.NewGuid().ToString("N"));
             var player=Game.Player;

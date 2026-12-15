@@ -18,7 +18,7 @@ Restart the game and open **Events → Boss Challenge → Archive**. Look for th
 ## Play an archived event
 
 1. Open **Bosses** for events with archived or reconstructed rules. Choose **Map only** to play the original boss and map with standard rules.
-2. Choose **All bosses** to pick a boss by name or icon. The counts reflect your tab, year and **Hide wins** settings. Choose **All bosses** inside the menu to clear just the boss filter. Click outside or press **Back** to cancel. Scroll with the mouse wheel or trackpad, or use the arrows to move five rows at a time.
+2. Use **All years**, **All bosses** and **All progress** to narrow the list. Each dropdown checks one option. The counts next to the boss icons reflect the current tab, year and progress filter. Pick the first option to reset that filter or click outside to cancel. Scroll with the mouse wheel or trackpad, or use the arrows to move five rows at a time.
 3. Click an event row or its blue **i** button to open the event page. To see scoring methods and entry counts in the list, enable **Show scoring**.
 4. Choose **Normal** or **Elite** and review the five reward tiers. **Rules** shows the selected difficulty's restrictions and modifiers. The game's hero selector, Double Cash, and Fast Track controls stay in their usual positions when available.
 5. Choose **Start** or **Co-op**. Regular save slots and overwrite prompts apply. Canceling an overwrite prompt keeps the archive open.
@@ -31,9 +31,9 @@ If you close the archive with an event selected, **Start Boss Challenge** opens 
 
 A green check beside **Normal** or **Elite** marks a tier 5 victory in the event list. Finish both difficulties to see both checks. Each event has its own record, even when several events use the same map.
 
-Under **Hide wins**, check **Normal** to hide events you have cleared on Normal, or **Elite** to hide your Elite wins. Check both to show only events you have yet to beat on either difficulty. Leave both unchecked to show all events. The settings apply to both tabs and persist between sessions.
+Open the progress dropdown on the right of the filter row. **Show completed** lists events won on at least one difficulty. **Hide completed** keeps only events with no wins. You can also show or hide wins on Normal or Elite separately. Choose **All progress** to see everything. The selected option applies to both tabs and persists between sessions. Older **Hide wins** settings carry over automatically.
 
-When upgrading from 1.1.7 or 1.1.8, **Either** selects both checkboxes. The old **Both** option hid an event only after two wins, one on each difficulty. It starts with both boxes unchecked so partially completed events stay visible. Your completion records are unchanged.
+The list also checks official boss event results still present in the active player's BTD6 profile. Each difficulty needs an explicit completion flag. The mod matches event IDs directly. For older entries with date-based archive IDs, it can also recognize a unique boss name and edition number in the official ID. This fallback depends on consistent numbering. Missing history, ambiguous names and medal totals alone cannot establish a win. Reading these results only affects badges and filters. It never changes official records, awards items or marks archive rewards as claimed.
 
 Starting with 1.1.6, wins are saved per profile on this PC in `UserData/BossArchiveClaims` as separate `.clear` files, even with **Rewards** off. A win leaves unclaimed rewards available for a later run. Older wins appear if the mod recorded a successful tier 5 reward for that difficulty.
 
@@ -43,7 +43,7 @@ Version 1.1.10 keeps local records and also stores a compact copy of wins and re
 
 1. Update both PCs to 1.1.11 or later and restart the game on the PC where you earned the win. After you reach the main menu on your usual account, Boss Archive automatically merges local records with the profile. You can leave the archive closed.
 2. Let the game save and sync, then close it before switching PCs. On the other PC, load the same BTD6 profile and reach the main menu. Import runs automatically there too.
-3. To check the result, open **Archive**, clear both **Hide wins** filters and look for your wins. The footer shows **Profile copy · map name** when a copy exists. **Profile copy ready** means there are no known records to copy yet.
+3. To check the result, open **Archive**, choose **Show completed** and look for your wins. The footer shows **Profile copy · map name** when a copy exists. **Profile copy ready** means there are no local archive records to copy yet.
 
 **Local · Save a map first** means the mod needs an existing Standard game with a metadata field. Leave a normal game saved on a free map and return to the main menu. The mod checks again on each visit, when you open **Archive** and after a new win or reward claim.
 

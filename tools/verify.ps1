@@ -183,7 +183,8 @@ foreach($attempt in 1..2){
 $planType=$assembly.GetType('BossArchive.RewardPlan',$true)
 $ledger=$assembly.GetType('BossArchive.ClaimLedger',$true)
 $progress=$assembly.GetType('BossArchive.ArchiveProgress',$true)
-$hidden=$progress.GetMethod('Hidden')
+$matchesProgress=$progress.GetMethod('Matches')
+$initialFilter=$progress.GetMethod('InitialFilter')
 $initialHide=$progress.GetMethod('InitialHide')
 foreach($mode in 0..3){
     foreach($enabled in $false,$true){
@@ -197,11 +198,17 @@ foreach($mode in 0..3){
 }
 foreach($wonNormal in $false,$true){
     foreach($wonElite in $false,$true){
-        $expected=@($false,$wonNormal,$wonElite,($wonNormal -or $wonElite))
+        $won=$wonNormal -or $wonElite
+        $expected=@($true,$won,$wonNormal,$wonElite,(!$won),(!$wonNormal),(!$wonElite))
+        foreach($i in 0..6){
+            if($matchesProgress.Invoke($null,@([int]$i,$wonNormal,$wonElite)) -ne $expected[$i]){
+                throw "Wrong progress filter $i for Normal=$wonNormal and Elite=$wonElite"
+            }
+        }
         foreach($checks in 0..3){
-            $argsForFilter=@($wonNormal,$wonElite,[bool]($checks -band 1),[bool]($checks -band 2))
-            if($hidden.Invoke($null,$argsForFilter) -ne $expected[$checks]){
-                throw "Wrong result for win checkboxes $checks"
+            $migrated=$initialFilter.Invoke($null,@([bool]($checks -band 1),[bool]($checks -band 2)))
+            if($migrated -ne @(0,5,6,4)[$checks]){
+                throw "Wrong migration of win checkboxes $checks"
             }
         }
     }
@@ -267,7 +274,7 @@ try{
     if(!$cleared.Invoke($null,$normal) -or !$cleared.Invoke($null,$elite)){throw 'Missing legacy Elite clear'}
     $marks=$snapshot.Invoke($null,@($fixture,'profile1',$testEvents))
     if($marks.Count -ne 2 -or !$marks['event1'].Item2 -or !$marks['event2'].Item1){throw 'Legacy clears missing in list'}
-    'Win filter migration, all 16 checkbox cases and per-profile list badges verified'
+    'Win filter migration, 28 progress filter cases and per-profile list badges verified'
     "Verified completion markers, legacy clears, all tier plans and $($keys.Count) independent claim keys"
 }finally{
     if(Test-Path -LiteralPath $fixture){
