@@ -27,6 +27,12 @@ Use **Back** to return from **Rules**, hero selection, or **Co-op** to the event
 
 If you close the archive with an event selected, **Start Boss Challenge** opens its event page directly. In that case **Back** returns to Boss Challenge. Choose **Clear selection** in the archive list to return to regular play. Loading a previously saved Boss Challenge does not restore your archive selection.
 
+### Completed events
+
+A green check beside **Normal** or **Elite** marks a tier 5 victory in the event list. Finish both difficulties to see both checks. Each event has its own record, even when several events use the same map.
+
+Starting with 1.1.6, wins are saved per profile on this PC in `UserData/BossArchiveClaims` as separate `.clear` files, even with **Rewards** off. A win leaves unclaimed rewards available for a later run. Older wins appear if the mod recorded a successful tier 5 reward for that difficulty.
+
 ### Private co-op
 
 Everyone needs the same mod version. Before hosting or joining a private room through **Co-op**, each player must select the same archived event and difficulty. The lobby does not sync these selections. Keep the map and boss unchanged in the lobby.

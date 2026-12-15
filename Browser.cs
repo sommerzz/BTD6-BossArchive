@@ -234,34 +234,34 @@ internal sealed class Browser
             return;
         }
 
-        panel=Art(overlay,S.MainBGPanelBlue,0,68,1512,820,true);
+        panel=Art(overlay,S.MainBGPanelBlue,0,68,1672,820,true);
         var years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1))
             .Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
-        Label(panel,"Boss Archive",-482,342,450,82,60,Color.white,true);
+        Label(panel,"Boss Archive",-562,342,450,82,60,Color.white,true);
         ButtonAt(panel,S.BlueBtnLong,year==0?"All years":year.ToString(),()=>{
             year=years[(Array.IndexOf(years,year)+1)%years.Length];Filter();
-        },-118,342,235,74);
+        },-158,342,235,74);
         ButtonAt(panel,S.BlueBtnLong,boss<0?"All bosses":bosses[boss],()=>{
             boss=boss==bosses.Length-1?-1:boss+1;Filter();
         },190,342,345,74);
-        Check(panel,"Rewards",ArchiveMod.Rewards,510,342,230);
-        ButtonAt(panel,S.CloseBtn,"",Back,695,350,85,85);
+        Check(panel,"Rewards",ArchiveMod.Rewards,574,342,230);
+        ButtonAt(panel,S.CloseBtn,"",Back,775,350,85,85);
         for(int i=0;i<2;i++){
             int k=i;
             var count=all.Count(e=>(e.source=="Map only")== (k==1));
             ButtonAt(panel,k==category?S.YellowBtnLong:S.BlueBtnLong,
-                (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-557+k*326,259,310,66);
+                (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-637+k*326,259,310,66);
         }
-        Check(panel,"Show scoring",ArchiveMod.ShowScoring,561,259,300);
+        Check(panel,"Show scoring",ArchiveMod.ShowScoring,641,259,300);
         if(list.Length==0)Label(panel,"Try another year or boss",0,0,880,90,40,Color.white);
         for(int i=0;i<slice.Length;i++)Row(slice[i],163-i*108);
-        ButtonAt(panel,S.BlueBtnLong,"Refresh",()=>{ArchiveMod.UpdateList();Render();},-603,-359,218,65);
+        ButtonAt(panel,S.BlueBtnLong,"Refresh",()=>{ArchiveMod.UpdateList();Render();},-683,-359,218,65);
         if(ArchiveMod.Selected!=null)
-            ButtonAt(panel,S.BlueBtnLong,"Clear selection",()=>{ArchiveMod.ResetSelection();Hide();},-312,-359,330,65);
+            ButtonAt(panel,S.BlueBtnLong,"Clear selection",()=>{ArchiveMod.ResetSelection();Hide();},-392,-359,330,65);
         Label(panel,ArchiveMod.Status,ArchiveMod.Selected==null?-261:63,-359,382,55,24,Pale);
-        ButtonAt(panel,S.BlueBtn,"<",()=>Page(-1),327,-359,76,65);
-        Label(panel,(page+1)+" / "+pages,501,-359,228,57,33,Color.white);
-        ButtonAt(panel,S.BlueBtn,">",()=>Page(1),674,-359,76,65);
+        ButtonAt(panel,S.BlueBtn,"<",()=>Page(-1),407,-359,76,65);
+        Label(panel,(page+1)+" / "+pages,581,-359,228,57,33,Color.white);
+        ButtonAt(panel,S.BlueBtn,">",()=>Page(1),754,-359,76,65);
     }
     static bool Available(Event e,out BossType type){
         return Enum.TryParse(e.boss,true,out type)&&GameData.Instance.mapSet.TryGetMapDetails(e.map,out var map)&&map!=null;
@@ -282,10 +282,22 @@ internal sealed class Browser
     }
     static string Source(Event e)=>e.source=="Open Data"?"Event rules":e.source=="Wiki"?"Recreated":"Map only";
     static Color SourceColor(Event e)=>e.source=="Open Data"?Mint:e.source=="Wiki"?Gold:Coral;
+    void CompletionMarks(Transform parent,Event e)
+    {
+        bool normal=ArchiveRewards.Cleared(e,false),hard=ArchiveRewards.Cleared(e,true);
+        void Mark(bool isElite,int y){
+            var badge=Tint(parent,586,y,144,38,isElite?new Color32(87,43,139,255):new Color32(12,83,78,255));
+            Art(badge,S.TickGreenIcon,-50,1,32,32);
+            Label(badge,isElite?"Elite":"Normal",17,1,100,31,22,isElite?Gold:Mint);
+        }
+        if(normal)Mark(false,hard?21:0);
+        if(hard)Mark(true,normal?-21:0);
+    }
     void Row(Event e,int y)
     {
         bool focus=e.id==ArchiveMod.Selected?.id, score=ArchiveMod.ShowScoring.Value&&category==0;
-        var row=Framed(panel,0,y,1424,102,focus,focus?new Color32(28,111,162,255):Dark);
+        var frame=Framed(panel,0,y,1584,102,focus,focus?new Color32(28,111,162,255):Dark);
+        var row=Rect("Event",frame,-80,0,1424,102);
         bool playable=Available(e,out var type);
         MapImage(row,e,-531,0,133,82);
         if(playable){
@@ -303,7 +315,8 @@ internal sealed class Browser
             Label(row,e.count.HasValue?e.count.Value.ToString("N0",CultureInfo.InvariantCulture)+" entries":"Entries unavailable",
                 458,-26,249,28,19,Mint);
         }else Label(row,Source(e),458,0,249,46,28,SourceColor(e));
-        if(!playable){Label(row,"Unavailable",646,0,111,60,18,Coral);return;}
+        CompletionMarks(frame,e);
+        if(!playable){Label(frame,"Unavailable",726,0,111,60,18,Coral);return;}
         void Inspect(){
             wheel.Reset();
             preview=e;
@@ -312,8 +325,8 @@ internal sealed class Browser
             Bind(e,type);
             Render();
         }
-        Hit(row,"Inspect event",-58,0,1292,96,Inspect);
-        ButtonAt(row,S.InfoBtn,"",Inspect,646,0,78,78);
+        Hit(frame,"Inspect event",-58,0,1452,96,Inspect);
+        ButtonAt(frame,S.InfoBtn,"",Inspect,726,0,78,78);
     }
     void Details(Event e)
     {

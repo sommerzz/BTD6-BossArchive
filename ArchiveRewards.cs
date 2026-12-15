@@ -24,7 +24,7 @@ internal static class ArchiveRewards
             catch(Exception){return false;}
         }
     }
-    sealed record Attempt(string User,Event Event,BossType Boss,bool Elite,string GameEvent,bool Collection)
+    sealed record Attempt(string User,Event Event,BossType Boss,bool Elite,string GameEvent,bool Rewards,bool Collection)
     {
         public readonly TierNotices Notices=new();
     }
@@ -38,17 +38,18 @@ internal static class ArchiveRewards
         var profile=Profile;
         return string.IsNullOrWhiteSpace(profile)?0:ClaimLedger.Status(DirectoryPath,ClaimLedger.Key(profile,e.id,elite,tier));
     }
+    public static bool Cleared(Event e,bool elite)=>ArchiveProgress.Cleared(DirectoryPath,Profile,e.id,elite);
     public static void Begin(Event e,BossType boss,bool elite,string gameEvent)
     {
-        if(!ArchiveMod.Rewards.Value)return;
         try{
             var user=Profile;
             if(string.IsNullOrWhiteSpace(user)){
-                MelonLogger.Warning("[Boss Archive] No player ID. Rewards disabled for this game.");
+                MelonLogger.Warning("[Boss Archive] No player ID. Progress and rewards disabled for this game.");
                 return;
             }
-            current=new(user,e,boss,elite,gameEvent,CollectionActive);
-        }catch(Exception ex){MelonLogger.Warning("[Boss Archive] Rewards unavailable: "+ex.Message);}
+            var rewards=ArchiveMod.Rewards.Value;
+            current=new(user,e,boss,elite,gameEvent,rewards,rewards && CollectionActive);
+        }catch(Exception ex){MelonLogger.Warning("[Boss Archive] Progress and rewards unavailable: "+ex.Message);}
     }
     static LootSet Build(RewardPlan plan,BossType boss,bool elite)
     {
@@ -85,13 +86,21 @@ internal static class ArchiveRewards
         {
             int tier=__0;
             var run=current;
-            if(run==null || !ArchiveMod.Rewards.Value || tier is <1 or >5)return;
+            if(run==null || tier is <1 or >5)return;
             try{
                 if(__instance.GameType!=GameType.BossChallenge || run.User!=Profile)return;
                 var data=InGameData.CurrentGame;
                 if(data?.bossData==null || data.gameType!=GameType.BossChallenge ||
                     data.gameEventId!=run.GameEvent || data.selectedMap!=run.Event.map ||
                     data.bossData.bossBloon!=run.Boss || data.bossData.bossEliteMode!=run.Elite)return;
+                if(tier==5){
+                    try{
+                        ArchiveProgress.Record(DirectoryPath,run.User,run.Event.id,run.Elite,tier);
+                    }catch(Exception ex){
+                        MelonLogger.Warning("[Boss Archive] Could not save completion: "+ex.Message);
+                    }
+                }
+                if(!run.Rewards || !ArchiveMod.Rewards.Value)return;
                 var key=ClaimLedger.Key(run.User,run.Event.id,run.Elite,tier);
                 int status=ClaimLedger.Status(DirectoryPath,key);
                 if(status!=0){

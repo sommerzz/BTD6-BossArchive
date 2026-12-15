@@ -124,9 +124,24 @@ foreach($attempt in 1..2){
 'Tier notifications, duplicate callbacks and replay behavior verified'
 $planType=$assembly.GetType('BossArchive.RewardPlan',$true)
 $ledger=$assembly.GetType('BossArchive.ClaimLedger',$true)
-$fixture=Join-Path $root ('bin\test-claims-'+[guid]::NewGuid().ToString('N'))
+$progress=$assembly.GetType('BossArchive.ArchiveProgress',$true)
+[string]$fixture=Join-Path $root ('bin\test-claims-'+[guid]::NewGuid().ToString('N'))
 $keys=@{}
 try{
+    $record=$progress.GetMethod('Record')
+    $cleared=$progress.GetMethod('Cleared')
+    $normal=@($fixture,'profile1','event1',$false)
+    $elite=@($fixture,'profile1','event1',$true)
+    $marker=$ledger.GetMethod('Key').Invoke($null,@('profile1','event1',$false,5))
+    foreach($tier in 1..4){$record.Invoke($null,$normal+@($tier))}
+    if($cleared.Invoke($null,$normal)){throw 'Incomplete run marked as cleared'}
+    foreach($attempt in 1..2){$record.Invoke($null,$normal+@(5))}
+    if(!$cleared.Invoke($null,$normal) -or $cleared.Invoke($null,$elite) -or
+       $cleared.Invoke($null,@($fixture,'profile2','event1',$false)) -or
+       $cleared.Invoke($null,@($fixture,'profile1','event2',$false)) -or
+       $ledger.GetMethod('Status').Invoke($null,@($fixture,$marker)) -ne 0){
+        throw 'Clear must be specific to one profile, event and difficulty and leave rewards available'
+    }
     foreach($eliteMode in $false,$true){
         $money=if($eliteMode){100,100,150,200,250}else{50,50,75,100,125}
         $trophies=if($eliteMode){0,0,5,15,50}else{0,0,0,5,25}
@@ -150,15 +165,20 @@ try{
                     $keys[$key]=$true
                     if(!$ledger.GetMethod('Reserve').Invoke($null,$pair) -or $ledger.GetMethod('Reserve').Invoke($null,$pair) -or
                         $ledger.GetMethod('Status').Invoke($null,$pair) -ne -1){throw 'Duplicate reservation'}
+                    if($who -eq 'profile1' -and $eventId -eq 'event1' -and $eliteMode -and $cleared.Invoke($null,$elite)){
+                        throw 'Lower tiers or an interrupted tier 5 claim counted as an Elite win'
+                    }
                     $ledger.GetMethod('Complete').Invoke($null,$pair)
                     if($ledger.GetMethod('Status').Invoke($null,$pair) -ne 1 -or $ledger.GetMethod('Reserve').Invoke($null,$pair)){throw 'Duplicate claim'}
                 }
             }
         }
     }
-    "Verified all tier plans and $($keys.Count) independent claim keys"
+    if(!$cleared.Invoke($null,$normal) -or !$cleared.Invoke($null,$elite)){throw 'Missing legacy Elite clear'}
+    "Verified completion markers, legacy clears, all tier plans and $($keys.Count) independent claim keys"
 }finally{
     if(Test-Path -LiteralPath $fixture){
+        if($marker){[IO.File]::Delete((Join-Path $fixture "$marker.clear"))}
         foreach($key in $keys.Keys){[IO.File]::Delete((Join-Path $fixture "$key.claim"))}
         [IO.Directory]::Delete($fixture)
     }
