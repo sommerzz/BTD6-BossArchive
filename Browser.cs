@@ -27,15 +27,12 @@ internal sealed class Browser
     ArchiveView view;
     readonly ArchiveScroll scroll=new();
     readonly EventRow[] rows=new EventRow[ArchiveScroll.PoolSize];
-    static readonly string[] completionModes={"Either","Normal","Elite","Both"};
-    int ModeIndex=>Math.Clamp(ArchiveMod.CompletionMode.Value,0,completionModes.Length-1);
     Dictionary<string,(bool Normal,bool Elite)> completions;
     Event[] list=Array.Empty<Event>();
     RectTransform content,thumb;
     TMP_Text range;
     int firstRow=-1,rangeStart=-1;
     const int RowHeight=108,ViewHeight=ArchiveScroll.VisibleRows*RowHeight;
-    TMP_Text caption;
     readonly string[] bosses=Enum.GetNames<BossType>();
     int category,year,boss=-1;
     static readonly Color Gold=new Color32(255,222,95,255),Pale=new Color32(182,231,255,255),
@@ -55,8 +52,8 @@ internal sealed class Browser
         screen=owner;
         root=Rect("Boss Archive",screen.bossChallengeObj.transform,0,0,1920,1080);
         Fit();
-        var open=ButtonAt(root,S.BlueBtnLong,"",Show,-485,446,360,88);
-        caption=Label(open,"Boss Archive",0,2,324,65,40,Color.white);
+        var open=ButtonAt(root,S.BlueBtnLong,"",Show,-485,446,266,88);
+        Label(open,"Archive",0,2,228,65,40,Color.white);
     }
     void Fit()
     {
@@ -76,11 +73,8 @@ internal sealed class Browser
     {
         Fit();
         var e=ArchiveMod.Selected;
-        if(e!=null&&!ArchiveMod.Matches(screen.challengeBossType,screen.selectedMapID)){
-            ArchiveMod.ResetSelection();e=null;
-        }
-        string title=e==null?"Boss Archive":e.Title+" · Archive";
-        if(caption.text!=title)caption.text=title;
+        if(e!=null&&!ArchiveMod.Matches(screen.challengeBossType,screen.selectedMapID))
+            ArchiveMod.ResetSelection();
     }
     public void Dispose(){
         Opened=false;
@@ -123,8 +117,8 @@ internal sealed class Browser
         return true;
     }
     bool Included(Event e){
-        if(!ArchiveMod.HideCompleted.Value || !completions.TryGetValue(e.id,out var won))return true;
-        return !ArchiveProgress.Hidden(won.Normal,won.Elite,ModeIndex);
+        if(!completions.TryGetValue(e.id,out var won))return true;
+        return !ArchiveProgress.Hidden(won.Normal,won.Elite,ArchiveMod.HideNormal.Value,ArchiveMod.HideElite.Value);
     }
     Event[] Filtered(Event[] available)=>available.Where(e=>(e.source=="Map only")== (category==1))
         .Where(e=>(year==0||e.LocalStart.Year==year)&&(boss<0||
@@ -197,16 +191,47 @@ internal sealed class Browser
     void Check(Transform parent,string title,MelonLoader.MelonPreferences_Entry<bool> setting,int x,int y,int w,bool filter=false)
     {
         var field=Rect(title,parent,x,y,w,58);
-        int left=26-w/2;
-        Art(field,S.BlueInsertPanelRound,left,0,50,50,true);
-        if(setting.Value)Art(field,S.TickGreenIcon,left,2,45,45);
-        Label(field,title,31,1,w-64,49,27,setting.Value?Mint:Color.white,true);
+        int size=filter?40:46;
+        int left=(size-w)/2;
+        Art(field,S.BlueInsertPanelRound,left,0,size,size,true);
+        if(setting.Value)Art(field,S.TickGreenIcon,left,2,size-4,size-4);
+        Label(field,title,(size+8)/2,1,w-size-12,46,filter?24:27,setting.Value?Mint:Color.white,true);
         Hit(field,title,0,0,w,58,()=>{
             setting.Value=!setting.Value;
             MelonLoader.MelonPreferences.Save();
             notice=null;
             if(filter)Filter();else Render();
         });
+    }
+    void ListHeader(Event[] all,Event[] available)
+    {
+        // Keep global settings on the title line. All list controls below
+        // stay in place as the user changes tabs or toggles a filter.
+        const int top=344,filters=258,buttonHeight=68;
+        Label(panel,"Boss Archive",-542,top,500,72,52,Color.white,true);
+        Check(panel,"Rewards",ArchiveMod.Rewards,290,top,204);
+        Check(panel,"Show scoring",ArchiveMod.ShowScoring,563,top,278);
+        ButtonAt(panel,S.CloseBtn,"",Back,761,top,78,78);
+
+        for(int i=0;i<2;i++){
+            int k=i;
+            var count=available.Count(e=>(e.source=="Map only")== (k==1));
+            ButtonAt(panel,k==category?S.YellowBtnLong:S.BlueBtnLong,
+                (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-656+k*284,filters,272,buttonHeight);
+        }
+        var years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1))
+            .Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
+        ButtonAt(panel,S.BlueBtnLong,year==0?"All years":year.ToString(),()=>{
+            year=years[(Array.IndexOf(years,year)+1)%years.Length];Filter();
+        },-111,filters,190,buttonHeight);
+        ButtonAt(panel,S.BlueBtnLong,boss<0?"All bosses":bosses[boss],()=>{
+            boss=boss==bosses.Length-1?-1:boss+1;Filter();
+        },136,filters,280,buttonHeight);
+
+        var wins=Tint(panel,549,filters,486,buttonHeight,Dark);
+        Label(wins,"Hide wins",-153,1,144,42,24,Pale);
+        Check(wins,"Normal",ArchiveMod.HideNormal,8,0,156,true);
+        Check(wins,"Elite",ArchiveMod.HideElite,166,0,122,true);
     }
     public void Render()
     {
@@ -233,31 +258,7 @@ internal sealed class Browser
         list=Filtered(available);
         scroll.Reset(list.Length,scroll.Offset);
         panel=Art(overlay,S.MainBGPanelBlue,0,68,1672,820,true);
-        var years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1))
-            .Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
-        Label(panel,"Boss Archive",-562,342,450,82,60,Color.white,true);
-        ButtonAt(panel,S.BlueBtnLong,year==0?"All years":year.ToString(),()=>{
-            year=years[(Array.IndexOf(years,year)+1)%years.Length];Filter();
-        },-158,342,235,74);
-        ButtonAt(panel,S.BlueBtnLong,boss<0?"All bosses":bosses[boss],()=>{
-            boss=boss==bosses.Length-1?-1:boss+1;Filter();
-        },190,342,345,74);
-        Check(panel,"Rewards",ArchiveMod.Rewards,574,342,230);
-        ButtonAt(panel,S.CloseBtn,"",Back,775,350,85,85);
-        for(int i=0;i<2;i++){
-            int k=i;
-            var count=available.Count(e=>(e.source=="Map only")== (k==1));
-            ButtonAt(panel,k==category?S.YellowBtnLong:S.BlueBtnLong,
-                (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-637+k*326,259,310,66);
-        }
-        Check(panel,"Hide completed",ArchiveMod.HideCompleted,45,259,346,true);
-        if(ArchiveMod.HideCompleted.Value)
-            ButtonAt(panel,S.BlueBtnLong,completionModes[ModeIndex],()=>{
-                ArchiveMod.CompletionMode.Value=(ModeIndex+1)%completionModes.Length;
-                MelonLoader.MelonPreferences.Save();
-                Filter();
-            },350,259,224,64);
-        Check(panel,"Show scoring",ArchiveMod.ShowScoring,641,259,300);
+        ListHeader(all,available);
         if(list.Length==0)Label(panel,"No events match these filters",0,0,1080,90,40,Color.white);
         var viewport=Rect("Event viewport",panel,0,-53,1590,ViewHeight);
         viewport.gameObject.AddComponent<RectMask2D>();

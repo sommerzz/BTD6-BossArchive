@@ -33,8 +33,7 @@ public sealed class ArchiveMod : MelonMod
     static readonly ArchiveNavigation Navigation=new();
     static IntPtr lobby;
     static MelonPreferences_Entry<bool> autoUpdate;
-    internal static MelonPreferences_Entry<bool> Rewards,ShowScoring,HideCompleted;
-    internal static MelonPreferences_Entry<int> CompletionMode;
+    internal static MelonPreferences_Entry<bool> Rewards,ShowScoring,HideNormal,HideElite;
 
     public override void OnInitializeMelon()
     {
@@ -43,8 +42,10 @@ public sealed class ArchiveMod : MelonMod
         autoUpdate=settings.CreateEntry("AutoRefresh",true);
         Rewards=settings.CreateEntry("Rewards",false);
         ShowScoring=settings.CreateEntry("ShowScoring",false);
-        HideCompleted=settings.CreateEntry("HideCompleted",false);
-        CompletionMode=settings.CreateEntry("CompletionMode",0);
+        var oldFilter=settings.CreateEntry("HideCompleted",false).Value;
+        var oldMode=settings.CreateEntry("CompletionMode",0).Value;
+        HideNormal=settings.CreateEntry("HideNormal",ArchiveProgress.InitialHide(oldFilter,oldMode,false));
+        HideElite=settings.CreateEntry("HideElite",ArchiveProgress.InitialHide(oldFilter,oldMode,true));
         Events=Catalog.Load();
         LoggerInstance.Msg($"Loaded {Events.Length} past boss events");
     }

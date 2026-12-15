@@ -8,9 +8,13 @@ namespace BossArchive;
 // reserve a reward or prevent the player from earning it on another run.
 internal static class ArchiveProgress
 {
-    public static bool Hidden(bool normal,bool elite,int mode)=>mode switch {
-        1=>normal,2=>elite,3=>normal && elite,_=>normal || elite
-    };
+    // Seed the two checkboxes from the previous filter on the first upgrade.
+    // The old "Both" condition has no exact equivalent. Keep unfinished runs visible.
+    public static bool InitialHide(bool enabled,int mode,bool elite)=>
+        enabled && (mode==0 || mode==(elite?2:1));
+
+    public static bool Hidden(bool normal,bool elite,bool hideNormal,bool hideElite)=>
+        (normal && hideNormal) || (elite && hideElite);
 
     // Look up the files once when opening the list. Filtering and recycling
     // rows must not touch the disk as the user scrolls.

@@ -152,12 +152,24 @@ $planType=$assembly.GetType('BossArchive.RewardPlan',$true)
 $ledger=$assembly.GetType('BossArchive.ClaimLedger',$true)
 $progress=$assembly.GetType('BossArchive.ArchiveProgress',$true)
 $hidden=$progress.GetMethod('Hidden')
+$initialHide=$progress.GetMethod('InitialHide')
+foreach($mode in 0..3){
+    foreach($enabled in $false,$true){
+        $normalFilter=$initialHide.Invoke($null,@($enabled,$mode,$false))
+        $eliteFilter=$initialHide.Invoke($null,@($enabled,$mode,$true))
+        if($normalFilter -ne ($enabled -and $mode -in 0,1) -or
+           $eliteFilter -ne ($enabled -and $mode -in 0,2)){
+            throw "Wrong filter migration for mode $mode"
+        }
+    }
+}
 foreach($wonNormal in $false,$true){
     foreach($wonElite in $false,$true){
-        $expected=@(($wonNormal -or $wonElite),$wonNormal,$wonElite,($wonNormal -and $wonElite))
-        foreach($mode in 0..3){
-            if($hidden.Invoke($null,@($wonNormal,$wonElite,$mode)) -ne $expected[$mode]){
-                throw "Wrong completion filter for mode $mode"
+        $expected=@($false,$wonNormal,$wonElite,($wonNormal -or $wonElite))
+        foreach($checks in 0..3){
+            $argsForFilter=@($wonNormal,$wonElite,[bool]($checks -band 1),[bool]($checks -band 2))
+            if($hidden.Invoke($null,$argsForFilter) -ne $expected[$checks]){
+                throw "Wrong result for win checkboxes $checks"
             }
         }
     }
@@ -223,7 +235,7 @@ try{
     if(!$cleared.Invoke($null,$normal) -or !$cleared.Invoke($null,$elite)){throw 'Missing legacy Elite clear'}
     $marks=$snapshot.Invoke($null,@($fixture,'profile1',$testEvents))
     if($marks.Count -ne 2 -or !$marks['event1'].Item2 -or !$marks['event2'].Item1){throw 'Legacy clears missing in list'}
-    'All 16 completion filter cases and per-profile list badges verified'
+    'Win filter migration, all 16 checkbox cases and per-profile list badges verified'
     "Verified completion markers, legacy clears, all tier plans and $($keys.Count) independent claim keys"
 }finally{
     if(Test-Path -LiteralPath $fixture){

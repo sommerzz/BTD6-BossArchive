@@ -11,7 +11,7 @@ This release was built for Bloons TD 6 **58.2** on Windows with MelonLoader 0.7.
 - **Mod Browser** — Search for **Boss Archive** by **sommerzz** and choose the install option. The listing may take time to appear. If you cannot find it, check the [Mod Browser visibility settings](https://github.com/gurrenm3/BTD-Mod-Helper/blob/master/Wiki/Appearing-in-the-Mod-Browser.md) or use the manual download.
 - **Manual download** — Download `BossArchive.dll` from **Assets** on the [latest release](https://github.com/sommerzz/BTD6-BossArchive/releases/latest). Place it in `BloonsTD6/Mods` alongside `Btd6ModHelper.dll`, replacing any older copy.
 
-Restart the game and open **Events → Boss Challenge → Boss Archive**. Look for the button near the top of the screen, just left of center.
+Restart the game and open **Events → Boss Challenge → Archive**. Look for the button near the top of the screen, just left of center.
 
 **Upgrading from 1.0.1 or an earlier test build?** Install 1.1.4 or later once using either method above. From 1.1.4 onward, Mod Helper can check GitHub for new releases and offer updates in the Mods menu. Review the release notes before accepting. [Catalog updates](#catalog-updates) fetch new events separately.
 
@@ -31,7 +31,9 @@ If you close the archive with an event selected, **Start Boss Challenge** opens 
 
 A green check beside **Normal** or **Elite** marks a tier 5 victory in the event list. Finish both difficulties to see both checks. Each event has its own record, even when several events use the same map.
 
-Turn on **Hide completed** to filter both tabs. Click the button next to the checkbox to cycle through **Either** (at least one difficulty cleared), **Normal**, **Elite**, and **Both** (both cleared). To find events where you still need an Elite win, choose **Elite**. These settings persist between sessions. Turning off the filter shows the events again and keeps your progress.
+Under **Hide wins**, check **Normal** to hide events you have cleared on Normal, or **Elite** to hide your Elite wins. Check both to show only events you have yet to beat on either difficulty. Leave both unchecked to show all events. The settings apply to both tabs and persist between sessions.
+
+When upgrading from 1.1.7 or 1.1.8, **Either** selects both checkboxes. The old **Both** option hid an event only after two wins, one on each difficulty. It starts with both boxes unchecked so partially completed events stay visible. Your completion records are unchanged.
 
 Starting with 1.1.6, wins are saved per profile on this PC in `UserData/BossArchiveClaims` as separate `.clear` files, even with **Rewards** off. A win leaves unclaimed rewards available for a later run. Older wins appear if the mod recorded a successful tier 5 reward for that difficulty.
 
