@@ -48,6 +48,8 @@ namespace BossArchive {
     static class ArchiveMod {
         public static readonly Setting ProfileCopy=new();
         public static readonly Event[] Events={new Event()};
+        public static bool ready;
+        public static bool MainMenuReady()=>ready;
     }
     public static class ProfileCopyFixture {
         public static void Run(){
@@ -73,6 +75,8 @@ namespace BossArchive {
                 slots.Add("standard",standard);
                 slots.Add("empty",new MapSaveDataModel{metaData=null});
                 ArchiveMod.ProfileCopy.Value=false;
+                ProfileProgress.Queue(0);
+                Check(!ProfileProgress.Pending);
                 Sync();
                 Check(fields.Count==1 && player.calls==0);
                 ArchiveMod.ProfileCopy.Value=true;
@@ -88,9 +92,21 @@ namespace BossArchive {
                 Sync();
                 Check(fields.Count==1);
                 player.fail=false;
-                Sync();
-                Sync();
-                Check(fields.Count==2 && player.calls==1);
+                ProfileProgress.Queue(0);
+                ProfileProgress.CheckMainMenu(dir,1000);
+                Check(ProfileProgress.Pending && fields.Count==1 && player.calls==0);
+                ArchiveMod.ready=true;
+                player.Data.ownerID="other";
+                ProfileProgress.CheckMainMenu(dir,1500);
+                Check(ProfileProgress.Pending && fields.Count==1 && player.calls==0);
+                player.Data.ownerID=player.ID;
+                ProfileProgress.CheckMainMenu(dir,1999);
+                Check(ProfileProgress.Pending && player.calls==0);
+                ProfileProgress.CheckMainMenu(dir,2000);
+                Check(!ProfileProgress.Pending && fields.Count==2 && player.calls==1);
+                ProfileProgress.Queue(3000);
+                ProfileProgress.CheckMainMenu(dir,4000);
+                Check(!ProfileProgress.Pending && player.calls==1);
                 string previous=fields[key];
                 ArchiveProgress.Record(dir,player.ID,ArchiveMod.Events[0].id,true,5);
                 player.fail=true;
@@ -106,9 +122,25 @@ namespace BossArchive {
                 Check(slots.Count==2 && player.calls==2 && ProfileProgress.Status=="Local · Save a map first");
                 var replacement=new MapSaveDataModel{mapName="Logs",round=18};
                 slots.Add("replacement",replacement);
-                Sync();
+                ProfileProgress.Queue(5000);
+                ProfileProgress.CheckMainMenu(dir,6000);
                 Check(slots.Count==3 && player.calls==3 && replacement.round==18 &&
                       replacement.metaData[key]==merged && fields[key]==merged);
+                // A second installation receives the map but has no local win files.
+                var remoteDir=Path.Combine(dir,"second");
+                try{
+                    ProfileProgress.Queue(7000);
+                    ProfileProgress.CheckMainMenu(remoteDir,8000);
+                    Check(player.calls==3 && !ProfileProgress.Pending);
+                    foreach(bool elite in new[]{false,true})
+                        Check(ArchiveProgress.Cleared(remoteDir,player.ID,ArchiveMod.Events[0].id,elite));
+                }finally{
+                    foreach(bool elite in new[]{false,true}){
+                        string id=ClaimLedger.Key(player.ID,ArchiveMod.Events[0].id,elite,5);
+                        if(Directory.Exists(remoteDir))File.Delete(Path.Combine(remoteDir,id+".clear"));
+                    }
+                    if(Directory.Exists(remoteDir))Directory.Delete(remoteDir);
+                }
             }finally{
                 foreach(bool elite in new[]{false,true}){
                     string id=ClaimLedger.Key(player.ID,ArchiveMod.Events[0].id,elite,5);

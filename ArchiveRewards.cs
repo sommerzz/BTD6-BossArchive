@@ -19,6 +19,7 @@ internal static class ArchiveRewards
     static string DirectoryPath=>Path.Combine(MelonLoader.Utils.MelonEnvironment.UserDataDirectory,"BossArchiveClaims");
     static string Profile=>Game.Player?.ID;
     public static void SyncProgress()=>ProfileProgress.Sync(DirectoryPath,Profile);
+    public static void CheckMainMenu()=>ProfileProgress.CheckMainMenu(DirectoryPath,Environment.TickCount64);
     public static bool CollectionActive {
         get{
             try{return CollectionEventDataHelper.instance?.IsEventActive()==true;}

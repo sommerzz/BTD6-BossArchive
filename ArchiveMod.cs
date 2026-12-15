@@ -13,6 +13,7 @@ using Il2CppAssets.Scripts.Unity.UI_New.Coop;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.Menu;
+using MainMenu = Il2CppAssets.Scripts.Unity.UI_New.Main.MainMenu;
 using ModInfo = BossArchive.ModHelperData;
 
 [assembly: MelonInfo(typeof(BossArchive.ArchiveMod),ModInfo.Name,ModInfo.Version,ModInfo.Author)]
@@ -59,6 +60,7 @@ public sealed class ArchiveMod : MelonMod
     public override void OnUpdate()
     {
         TierRewardView.Tick();
+        if(ProfileProgress.Pending)ArchiveRewards.CheckMainMenu();
         if(Refresh?.IsCompleted==true){
             if(Refresh.IsCompletedSuccessfully){
                 Events=Refresh.Result;
@@ -92,6 +94,23 @@ public sealed class ArchiveMod : MelonMod
     }
 
     static bool HasPopup()=>PopupScreen.instance && PopupScreen.instance.IsPopupActiveOrLoading();
+    internal static bool MainMenuReady()
+    {
+        var manager=MenuManager.instance;
+        return manager && !manager.IsTransitioning && !manager.IsClosingOrOpeningMenu &&
+            manager.IsOnlyMainMenuOpen() && manager.GetCurrentMenu()?.TryCast<MainMenu>()!=null && !HasPopup();
+    }
+    // Queue a single check per visit, after login, save selection and transitions.
+    [HarmonyPatch(typeof(MainMenu),nameof(MainMenu.Open))]
+    static class EnterMainMenu
+    {
+        static void Postfix()=>ProfileProgress.Queue(Environment.TickCount64);
+    }
+    [HarmonyPatch(typeof(MainMenu),nameof(MainMenu.ReOpen))]
+    static class ReturnToMainMenu
+    {
+        static void Postfix()=>ProfileProgress.Queue(Environment.TickCount64);
+    }
     static void SuspendArchive()
     {
         if(Ui?.Opened!=true)return;

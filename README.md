@@ -41,9 +41,11 @@ Starting with 1.1.6, wins are saved per profile on this PC in `UserData/BossArch
 
 Version 1.1.10 keeps local records and also stores a compact copy of wins and reward claim markers in the player profile. The copy uses the `sommerzz.BossArchive.progress.v1` metadata key on one existing Standard map save. The mod never creates a map slot or edits rounds, towers, other mods' keys or official event history for this feature. Importing markers does not grant rewards.
 
-1. Install the same build on both PCs. Start with the PC where you earned the win. Open **Archive** using the same BTD6 account you plan to use on the other PC.
-2. Look for **Profile copy · map name** in the footer. **Local · Save a map first** means the mod needs an existing Standard game with a metadata field. Leave a normal game saved on a free map and reopen **Archive**. **Profile copy ready** means there are no known records to copy yet.
-3. Let the game save and sync, then close it before switching PCs. Open **Archive** on the other PC and clear both **Hide wins** filters to check your progress.
+1. Update both PCs to 1.1.11 or later and restart the game on the PC where you earned the win. After you reach the main menu on your usual account, Boss Archive automatically merges local records with the profile. You can leave the archive closed.
+2. Let the game save and sync, then close it before switching PCs. On the other PC, load the same BTD6 profile and reach the main menu. Import runs automatically there too.
+3. To check the result, open **Archive**, clear both **Hide wins** filters and look for your wins. The footer shows **Profile copy · map name** when a copy exists. **Profile copy ready** means there are no known records to copy yet.
+
+**Local · Save a map first** means the mod needs an existing Standard game with a metadata field. Leave a normal game saved on a free map and return to the main menu. The mod checks again on each visit, when you open **Archive** and after a new win or reward claim.
 
 The footer confirms a copy in the local profile. Whether BTD6 transfers custom map metadata through cloud sync still needs testing on two real devices. Offline sessions can have different claim histories. If a map save is replaced or removed, the copy can disappear. Reopening **Archive** on a PC with the local records and an eligible saved game rebuilds it.
 

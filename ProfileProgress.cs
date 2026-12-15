@@ -13,6 +13,33 @@ internal static class ProfileProgress
     const string Key="sommerzz.BossArchive.progress.v1";
     public static string Status { get; private set; }="Local progress";
     static bool running;
+    static long nextCheck;
+    public static bool Pending { get; private set; }
+
+    public static void Queue(long now)
+    {
+        Pending=ArchiveMod.ProfileCopy?.Value==true;
+        nextCheck=now+1000;
+    }
+
+    public static void CheckMainMenu(string directory,long now)
+    {
+        if(!Pending || now<nextCheck)return;
+        nextCheck=now+500;
+        if(ArchiveMod.ProfileCopy?.Value!=true){Pending=false;return;}
+        try{
+            if(!ArchiveMod.MainMenuReady())return;
+            var player=Game.Player;
+            var profile=player?.Data;
+            if(profile==null || string.IsNullOrWhiteSpace(player.ID) ||
+               (!string.IsNullOrWhiteSpace(profile.ownerID) && profile.ownerID!=player.ID))return;
+            Pending=false;
+            Sync(directory,player.ID);
+        }catch(Exception ex){
+            Pending=false;
+            MelonLogger.Warning("[Boss Archive] Main menu profile check failed: "+ex.Message);
+        }
+    }
 
     public static void Sync(string directory,string user)
     {
