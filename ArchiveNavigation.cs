@@ -7,6 +7,7 @@ internal sealed class ArchiveScroll
 {
     public const int VisibleRows=5;
     public const int PoolSize=VisibleRows+3;
+    const float RowsPerNotch=.35f,MaxWheelTravel=2f;
     public float Offset {get;private set;}
     public int Limit {get;private set;}
     public int First=>Math.Max(0,Math.Min((int)Offset-1,Limit+VisibleRows-PoolSize));
@@ -20,10 +21,10 @@ internal sealed class ArchiveScroll
     public void Wheel(float delta)
     {
         if(delta==0 || !float.IsFinite(delta))return;
-        float move=-Math.Clamp(delta,-3f,3f)*.85f;
+        float move=-Math.Clamp(delta,-3f,3f)*RowsPerNotch;
         if((target-Offset)*move<0)target=Offset;
         // Bound the distance still to travel after a fast wheel gesture.
-        float pending=Math.Clamp(target+move-Offset,-VisibleRows,VisibleRows);
+        float pending=Math.Clamp(target+move-Offset,-MaxWheelTravel,MaxWheelTravel);
         target=Math.Clamp(Offset+pending,0,Limit);
     }
     public void Page(int direction)=>target=Math.Clamp(target+direction*VisibleRows,0,Limit);

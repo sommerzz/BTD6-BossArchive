@@ -92,7 +92,7 @@ $advance=$scrollType.GetMethod('Advance')
 $resetScroll.Invoke($scroll,@(286,[single](0)))
 $wheelInput.Invoke($scroll,@([single](-0.25)))
 [void]$advance.Invoke($scroll,@([single](1/60)))
-if($scroll.Offset -le 0 -or $scroll.Offset -ge 0.2125){throw 'No continuous motion for fractional wheel input'}
+if($scroll.Offset -le 0 -or $scroll.Offset -ge 0.0875){throw 'No continuous motion for fractional wheel input'}
 $wheelInput.Invoke($scroll,@([single](-1)))
 [void]$advance.Invoke($scroll,@([single](1/60)))
 $before=$scroll.Offset
@@ -103,7 +103,9 @@ foreach($rate in 30,60,120){
     $resetScroll.Invoke($scroll,@(286,[single](0)))
     $wheelInput.Invoke($scroll,@([single](-1)))
     for($i=0;$i -lt $rate/10;$i++){[void]$advance.Invoke($scroll,@([single](1/$rate)))}
-    if([math]::Abs($scroll.Offset-0.85*(1-[math]::Exp(-1.6))) -gt 0.001){throw "Scroll depends on frame rate $rate"}
+    if([math]::Abs($scroll.Offset-0.35*(1-[math]::Exp(-1.6))) -gt 0.001){throw "Scroll depends on frame rate $rate"}
+    [void]$advance.Invoke($scroll,@([single]1))
+    if([math]::Abs($scroll.Offset-0.35) -gt 0.001){throw 'Unexpected travel per wheel notch'}
 }
 $resetScroll.Invoke($scroll,@(286,[single](4.375)))
 $scrollType.GetMethod('Page').Invoke($scroll,@(1))
@@ -112,7 +114,7 @@ if($scroll.Offset -ne 9.375){throw 'Page arrow lost fractional position'}
 $resetScroll.Invoke($scroll,@(286,[single](0)))
 foreach($i in 1..40){$wheelInput.Invoke($scroll,@([single](-120)))}
 [void]$advance.Invoke($scroll,@([single](1)))
-if($scroll.Offset -ne 5){throw 'Excess wheel motion queued'}
+if($scroll.Offset -ne 2){throw 'Excess wheel motion queued'}
 $visible=$scrollType.GetField('VisibleRows').GetRawConstantValue()
 $pool=$scrollType.GetField('PoolSize').GetRawConstantValue()
 foreach($count in 0,1,4,5,6,8,9,251,286){
