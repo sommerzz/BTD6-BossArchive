@@ -18,7 +18,7 @@ Restart the game and open **Events → Boss Challenge → Archive**. Look for th
 ## Play an archived event
 
 1. Open **Bosses** for events with archived or reconstructed rules. Choose **Map only** to play the original boss and map with standard rules.
-2. Filter by year and boss. Scroll continuously with the mouse wheel or trackpad. The on-screen arrows and left/right keys move five rows at a time. The counter shows your position in the filtered list.
+2. Choose **All bosses** to pick a boss by name or icon. The counts reflect your tab, year and **Hide wins** settings. Choose **All bosses** inside the menu to clear just the boss filter. Click outside or press **Back** to cancel. Scroll with the mouse wheel or trackpad, or use the arrows to move five rows at a time.
 3. Click an event row or its blue **i** button to open the event page. To see scoring methods and entry counts in the list, enable **Show scoring**.
 4. Choose **Normal** or **Elite** and review the five reward tiers. **Rules** shows the selected difficulty's restrictions and modifiers. The game's hero selector, Double Cash, and Fast Track controls stay in their usual positions when available.
 5. Choose **Start** or **Co-op**. Regular save slots and overwrite prompts apply. Canceling an overwrite prompt keeps the archive open.

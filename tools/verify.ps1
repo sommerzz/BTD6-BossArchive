@@ -33,6 +33,36 @@ if($version -notmatch '^\d+\.\d+\.\d+$' -or $gameVersion -notmatch '^\d+\.\d+(\.
 $catalog=$assembly.GetType('BossArchive.Catalog',$true)
 $catalog.GetField('FileName').SetValue($null,(Join-Path $root 'bin\test-cache.json'))
 $events=$catalog.GetMethod('Load').Invoke($null,$null)
+$filterType=$assembly.GetType('BossArchive.BossFilter',$true)
+$selectBoss=$filterType.GetMethod('Select')
+$names=@($events.boss | Sort-Object -Unique)
+$years=@(0)+@($events.LocalStart.Year | Sort-Object -Unique)
+foreach($tab in 0,1){
+    foreach($year in $years){
+        $filter=$filterType.GetConstructors()[0].Invoke(@($events,[int]$tab,[int]$year))
+        $expected=@($events | Where-Object {
+            (($_.source -eq 'Map only') -eq ($tab -eq 1)) -and (!$year -or $_.LocalStart.Year -eq $year)
+        })
+        $sum=0
+        foreach($bossName in $names){
+            $subset=$selectBoss.Invoke($filter,@($bossName.ToUpperInvariant()))
+            $want=@($expected | Where-Object boss -eq $bossName)
+            if($subset.Length -ne $want.Count -or ($subset | Where-Object boss -ne $bossName)){
+                throw "Boss picker mismatch for $bossName in $year on tab $tab"
+            }
+            $sum+=$subset.Length
+        }
+        $allBosses=$selectBoss.Invoke($filter,[object[]]@(''))
+        if($allBosses.Length -ne $expected.Count -or $sum -ne $expected.Count){throw 'All bosses count mismatch'}
+    }
+}
+# The list passes only the events remaining after Hide wins.
+$remaining=[Array]::CreateInstance($events.GetType().GetElementType(),$events.Length-1)
+[array]::Copy($events,1,$remaining,0,$remaining.Length)
+$visibleTab=[int]($events[0].source -eq 'Map only')
+$filter=$filterType.GetConstructors()[0].Invoke(@($remaining,$visibleTab,0))
+if($events[0].id -in $selectBoss.Invoke($filter,@($events[0].boss)).id){throw 'Hidden win reappeared'}
+"Verified boss picker for $($names.Count) bosses, both tabs, year filters and hidden wins"
 & (Join-Path $PSScriptRoot 'verify-progress.ps1') -Assembly $assembly -Events $events
 $navType=$assembly.GetType('BossArchive.ArchiveNavigation',$true)
 $locationType=$assembly.GetType('BossArchive.ArchiveLocation',$true)
@@ -65,7 +95,8 @@ Assert-ArchiveStep $true $false $false Wait
 Assert-ArchiveStep $true $true $true Wait
 Assert-ArchiveStep $true $false $true Restore
 if(![object]::ReferenceEquals($view,$nav.Pending)){throw 'Nested menu changed the archive location'}
-if(!$nav.Pending.BackToList -or $nav.Pending.Offset -ne 4.375 -or !$nav.Pending.Elite){
+if(!$nav.Pending.BackToList -or $nav.Pending.Offset -ne 4.375 -or !$nav.Pending.Elite -or
+   $nav.Pending.Boss -ne 3 -or $nav.Pending.Year -ne 2025){
     throw 'The event page lost its return point or difficulty'
 }
 $navType.GetMethod('Clear').Invoke($nav,$null)
