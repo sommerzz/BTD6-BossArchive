@@ -209,7 +209,7 @@ internal sealed class Browser
     int[] years;
     int ProgressMode=>Math.Clamp(ArchiveMod.ProgressFilter.Value,0,ArchiveProgress.Filters.Length-1);
     const int FilterY=258;
-    static int Center(MenuKind kind)=>kind switch{MenuKind.Year=>-121,MenuKind.Boss=>164,_=>570};
+    static int Center(MenuKind kind)=>kind switch{MenuKind.Year=>141,MenuKind.Boss=>378,_=>653};
 
     void ListHeader(Event[] all,Event[] available)
     {
@@ -228,13 +228,13 @@ internal sealed class Browser
         years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1))
             .Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
         Dropdown(MenuKind.Year,year==0?"All years":year.ToString(),202,year!=0);
-        Dropdown(MenuKind.Boss,boss<0?"All bosses":bosses[boss],330,boss>=0);
-        Dropdown(MenuKind.Progress,ArchiveProgress.Filters[ProgressMode],444,ProgressMode!=0);
+        Dropdown(MenuKind.Boss,boss<0?"All bosses":bosses[boss],236,boss>=0);
+        Dropdown(MenuKind.Progress,ArchiveProgress.Filters[ProgressMode],278,ProgressMode!=0);
     }
     void Dropdown(MenuKind kind,string text,int width,bool active)
     {
         var button=ButtonAt(panel,S.BlueBtnLong,"",()=>OpenMenu(kind),Center(kind),FilterY,width,68);
-        Label(button,text,-17,3,width-62,48,30,active?Gold:Color.white);
+        Label(button,text,-14,3,width-62,48,30,active?Gold:Color.white).enableWordWrapping=false;
         var arrow=Label(button,">",width/2-31,2,34,34,28,Color.white);
         arrow.rectTransform.localRotation=Quaternion.Euler(0,0,-90);
     }
@@ -270,7 +270,9 @@ internal sealed class Browser
         int width=byBoss?458:byYear?250:444;
         float step=Math.Min(65f,510f/count);
         float height=count*step+28;
-        var menu=Art(dropdown,S.MainBGPanelGrey,Center(kind),215-height/2,width,height,true);
+        // Keep the expanded list inside the right edge of the archive rows.
+        int center=Math.Min(Center(kind),792-width/2);
+        var menu=Art(dropdown,S.MainBGPanelGrey,center,215-height/2,width,height,true);
         menu.GetComponent<Image>().raycastTarget=true;
         for(int i=0;i<count;i++){
             int index=i;
