@@ -18,6 +18,7 @@ internal static class ArchiveRewards
 {
     static string DirectoryPath=>Path.Combine(MelonLoader.Utils.MelonEnvironment.UserDataDirectory,"BossArchiveClaims");
     static string Profile=>Game.Player?.ID;
+    public static void SyncProgress()=>ProfileProgress.Sync(DirectoryPath,Profile);
     public static bool CollectionActive {
         get{
             try{return CollectionEventDataHelper.instance?.IsEventActive()==true;}
@@ -88,6 +89,7 @@ internal static class ArchiveRewards
             int tier=__0;
             var run=current;
             if(run==null || tier is <1 or >5)return;
+            bool changed=false;
             try{
                 if(__instance.GameType!=GameType.BossChallenge || run.User!=Profile)return;
                 var data=InGameData.CurrentGame;
@@ -97,6 +99,7 @@ internal static class ArchiveRewards
                 if(tier==5){
                     try{
                         ArchiveProgress.Record(DirectoryPath,run.User,run.Event.id,run.Elite,tier);
+                        changed=true;
                     }catch(Exception ex){
                         MelonLogger.Warning("[Boss Archive] Could not save completion: "+ex.Message);
                     }
@@ -112,6 +115,7 @@ internal static class ArchiveRewards
                 var plan=RewardPlan.For(tier,run.Elite,run.Collection && CollectionActive);
                 var loot=Build(plan,run.Boss,run.Elite);
                 if(loot==null || loot.Count==0 || !ClaimLedger.Reserve(DirectoryPath,key))return;
+                changed=true;
                 // Apply local victory loot only. Never complete or submit an active event.
                 loot.Apply(LootFrom.ingameVictory);
                 __instance.Player.Save();
@@ -119,6 +123,7 @@ internal static class ArchiveRewards
                 MelonLogger.Msg($"[Boss Archive] {run.Event.id} elite={run.Elite} tier {tier} reward applied.");
                 if(run.Notices.First(tier))TierRewardView.Show(__instance,tier,loot);
             }catch(Exception ex){MelonLogger.Warning($"[Boss Archive] Tier {tier} reward error: {ex.Message}");}
+            finally{if(changed)ProfileProgress.Sync(DirectoryPath,run.User);}
         }
     }
 }

@@ -33,7 +33,7 @@ public sealed class ArchiveMod : MelonMod
     static readonly ArchiveNavigation Navigation=new();
     static IntPtr lobby;
     static MelonPreferences_Entry<bool> autoUpdate;
-    internal static MelonPreferences_Entry<bool> Rewards,ShowScoring,HideNormal,HideElite;
+    internal static MelonPreferences_Entry<bool> Rewards,ShowScoring,HideNormal,HideElite,ProfileCopy;
 
     public override void OnInitializeMelon()
     {
@@ -41,6 +41,7 @@ public sealed class ArchiveMod : MelonMod
         var settings=MelonPreferences.CreateCategory("BossArchive");
         autoUpdate=settings.CreateEntry("AutoRefresh",true);
         Rewards=settings.CreateEntry("Rewards",false);
+        ProfileCopy=settings.CreateEntry("ProfileCopy",true);
         ShowScoring=settings.CreateEntry("ShowScoring",false);
         var oldFilter=settings.CreateEntry("HideCompleted",false).Value;
         var oldMode=settings.CreateEntry("CompletionMode",0).Value;
@@ -69,7 +70,10 @@ public sealed class ArchiveMod : MelonMod
                 LoggerInstance.Warning("Refresh: "+Refresh.Exception?.GetBaseException().Message);
             }
             Refresh=null;
-            if(Ui?.Visible==true) Ui.Render();
+            if(Ui?.Visible==true){
+                ArchiveRewards.SyncProgress();
+                Ui.Render();
+            }
         }
         if(Ui?.Opened!=true && Navigation.Pending==null)return;
         var manager=MenuManager.instance;

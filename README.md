@@ -37,6 +37,18 @@ When upgrading from 1.1.7 or 1.1.8, **Either** selects both checkboxes. The old 
 
 Starting with 1.1.6, wins are saved per profile on this PC in `UserData/BossArchiveClaims` as separate `.clear` files, even with **Rewards** off. A win leaves unclaimed rewards available for a later run. Older wins appear if the mod recorded a successful tier 5 reward for that difficulty.
 
+### Experimental profile copy
+
+Version 1.1.10 keeps local records and also stores a compact copy of wins and reward claim markers in the player profile. The copy uses the `sommerzz.BossArchive.progress.v1` metadata key on one existing Standard map save. The mod never creates a map slot or edits rounds, towers, other mods' keys or official event history for this feature. Importing markers does not grant rewards.
+
+1. Install the same build on both PCs. Start with the PC where you earned the win. Open **Archive** using the same BTD6 account you plan to use on the other PC.
+2. Look for **Profile copy · map name** in the footer. **Local · Save a map first** means the mod needs an existing Standard game with a metadata field. Leave a normal game saved on a free map and reopen **Archive**. **Profile copy ready** means there are no known records to copy yet.
+3. Let the game save and sync, then close it before switching PCs. Open **Archive** on the other PC and clear both **Hide wins** filters to check your progress.
+
+The footer confirms a copy in the local profile. Whether BTD6 transfers custom map metadata through cloud sync still needs testing on two real devices. Offline sessions can have different claim histories. If a map save is replaced or removed, the copy can disappear. Reopening **Archive** on a PC with the local records and an eligible saved game rebuilds it.
+
+An unreadable copy or a copy from a different player is left untouched. To use local records only, set `ProfileCopy = false` under `[BossArchive]` in `BloonsTD6/UserData/MelonPreferences.cfg` while the game is closed. This leaves existing records in place.
+
 ### Private co-op
 
 Everyone needs the same mod version. Before hosting or joining a private room through **Co-op**, each player must select the same archived event and difficulty. The lobby does not sync these selections. Keep the map and boss unchanged in the lobby.
@@ -61,7 +73,7 @@ The archive lacks a complete weekly reward history. It uses a [standard boss eve
 
 If a Collection Event is active at the start of the run and when you defeat tier 5, the mod adds 35 collection items on Normal or 70 on Elite. The mod uses the game's reward system. Online services determine whether trophies and other online rewards are credited. The archive does not submit historical scores or grant leaderboard prizes.
 
-The mod tracks each claim once per profile, event, difficulty, and tier in `BloonsTD6/UserData/BossArchiveClaims`. A green check means the mod processed that tier. An exclamation mark indicates an interrupted claim that the mod will not automatically retry. Claim records stay on this PC.
+The mod tracks each claim once per profile, event, difficulty, and tier in `BloonsTD6/UserData/BossArchiveClaims`. A green check means the mod processed that tier. An exclamation mark indicates an interrupted claim that the mod will not automatically retry. The [experimental profile copy](#experimental-profile-copy) includes both kinds of markers.
 
 ## Which rules are included?
 
@@ -102,11 +114,14 @@ From the repository root, run these commands in PowerShell 7 on Windows with the
 ```powershell
 .\build.ps1
 .\tools\verify.ps1
+.\tools\verify-profile.ps1
 ```
 
 The build writes `bin/BossArchive.dll`. The default paths assume the Steam installation, Roslyn from Visual Studio 2022 Build Tools, and .NET 6.0.36. Use `-Game`, `-Compiler`, and `-Runtime` to override the game directory, compiler executable, and runtime directory.
 
 The offline checks read the embedded catalog and verify sorting, categories, tower caps, special rounds, and differences between Normal and Elite. The tests also check menu return behavior, reward tiers, and claim tracking. Pass `-Binary` with an absolute DLL path to check an installed copy.
+
+The offline suite simulates merging progress between two PCs. The separate profile test runs the save adapter against in-memory game objects to check map isolation, missing slots, rollback and recovery after replacing a save. Neither test contacts the BTD6 cloud service.
 
 Run `.\tools\verify.ps1 -Online` to recover a missing event and verify that the updated cache reloads correctly. The upstream data service can change.
 

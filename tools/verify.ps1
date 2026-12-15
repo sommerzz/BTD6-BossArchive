@@ -33,6 +33,7 @@ if($version -notmatch '^\d+\.\d+\.\d+$' -or $gameVersion -notmatch '^\d+\.\d+(\.
 $catalog=$assembly.GetType('BossArchive.Catalog',$true)
 $catalog.GetField('FileName').SetValue($null,(Join-Path $root 'bin\test-cache.json'))
 $events=$catalog.GetMethod('Load').Invoke($null,$null)
+& (Join-Path $PSScriptRoot 'verify-progress.ps1') -Assembly $assembly -Events $events
 $navType=$assembly.GetType('BossArchive.ArchiveNavigation',$true)
 $locationType=$assembly.GetType('BossArchive.ArchiveLocation',$true)
 $nav=[Activator]::CreateInstance($navType,$true)

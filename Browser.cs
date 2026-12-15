@@ -148,6 +148,7 @@ internal sealed class Browser
     void Show()
     {
         if(Visible)return;
+        ArchiveRewards.SyncProgress();
         ReadFrames();
         notice=null;
         root.SetAsLastSibling();
@@ -270,7 +271,9 @@ internal sealed class Browser
         ButtonAt(panel,S.BlueBtnLong,"Refresh",()=>{ArchiveMod.UpdateList();Render();},-683,-359,218,65);
         if(ArchiveMod.Selected!=null)
             ButtonAt(panel,S.BlueBtnLong,"Clear selection",()=>{ArchiveMod.ResetSelection();Hide();},-392,-359,330,65);
-        Label(panel,ArchiveMod.Status,ArchiveMod.Selected==null?-261:63,-359,382,55,24,Pale);
+        int statusX=ArchiveMod.Selected==null?-261:63;
+        Label(panel,ArchiveMod.Status,statusX,-344,382,29,21,Pale);
+        Label(panel,ProfileProgress.Status,statusX,-373,382,29,20,Color.white);
         ButtonAt(panel,S.BlueBtn,"<",()=>scroll.Page(-1),407,-359,76,65);
         range=Label(panel,"",581,-359,240,57,30,Color.white);
         ButtonAt(panel,S.BlueBtn,">",()=>scroll.Page(1),754,-359,76,65);
@@ -456,7 +459,7 @@ internal sealed class Browser
         Label(box,enabled?"Rewards":"Rewards · Off",0,13,590,50,35,enabled?Gold:Color.white);
         bool collection=ArchiveRewards.CollectionActive;
         for(int tier=1;tier<=5;tier++)Tier(box,e,tier,type,collection);
-        Label(box,notice??(enabled?"Once per tier, event and difficulty on this PC":"Enable Rewards to earn the items shown"),
+        Label(box,notice??(enabled?"Once per tier, event and difficulty":"Enable Rewards to earn the items shown"),
             0,-243,1130,35,24,notice!=null?Coral:enabled?Mint:Pale);
         ButtonAt(box,S.GreenBtnLong,"Co-op",()=>Play(e,type,true),-196,-305,355,84);
         ButtonAt(box,S.GreenBtnLong,"Start",()=>Play(e,type,false),196,-305,355,84);
