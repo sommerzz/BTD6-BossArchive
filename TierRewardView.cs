@@ -1,152 +1,151 @@
 using System;
-using BTD_Mod_Helper.Extensions;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Il2CppAssets.Scripts;
+using Il2CppAssets.Scripts.Models;
 using Il2CppAssets.Scripts.Models.Store;
 using Il2CppAssets.Scripts.Unity.Menu;
+using Il2CppAssets.Scripts.Unity.UI_New.GameOver;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame.BossBloons;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
-using Il2CppInterop.Runtime;
-using Il2CppTMPro;
 using MelonLoader;
-using UnityEngine;
-using UnityEngine.UI;
-using S=BTD_Mod_Helper.Api.Enums.VanillaSprites;
-using UObject=UnityEngine.Object;
 
 namespace BossArchive;
 
-// Display only. The claim ledger has already been committed before Show runs.
+// Display only. ArchiveRewards commits the claim before handing us the converted loot.
 internal static class TierRewardView
 {
     sealed record Receipt(InGame Game,int Tier,LootSet Loot);
-    static Receipt pending;
-    static Il2CppSystem.Tuple<LootSet,int> menuData;
-    static long deadline,hideAt;
-    static GameObject banner;
+    static readonly Queue<Receipt> waiting=new();
+    static Receipt opening,final;
+    static long deadline;
+    static bool retried;
 
-    static void ClearPending(){
-        pending=null;
-        menuData=null;
-        deadline=0;
-    }
     public static void Reset()
     {
-        ClearPending();
-        ClearBanner();
+        waiting.Clear();
+        opening=final=null;
+        deadline=0;
+        retried=false;
     }
-    static void ClearBanner(){
-        if(banner)UObject.Destroy(banner);
-        banner=null;
-        hideAt=0;
-    }
+
     public static void Show(InGame game,int tier,LootSet loot)
     {
         var receipt=new Receipt(game,tier,loot);
-        if(!TierNotices.UsePlayOn(tier,game.IsCoop,loot!=null)){
-            Banner(receipt);
-            return;
+        if(tier==5){
+            Reset();
+            final=receipt;
+        }else if(TierNotices.UsePlayOn(tier,loot!=null)){
+            // Wait for the next update, outside the BossDefeated callback.
+            waiting.Enqueue(receipt);
         }
-        pending=receipt;
-        deadline=Environment.TickCount64+3000;
-        Tick();
     }
-    public static void Tick(){
-        long now=Environment.TickCount64;
-        if(hideAt!=0 && now>=hideAt)ClearBanner();
-        var receipt=pending;
-        if(receipt==null)return;
-        if(!receipt.Game){ClearPending();return;}
-        try{
-            if(now<deadline){
-                if(menuData!=null)return;
-                var manager=MenuManager.instance;
-                if(!manager || manager.IsTransitioning || manager.IsClosingOrOpeningMenu ||
-                   (PopupScreen.instance && PopupScreen.instance.IsPopupActiveOrLoading()))return;
 
-                // BossTierRewardScreen.Open deconstructs this tuple, binds the actual
-                // loot and formats TierBossDefeated. OnEnable wires Play On.
-                ClearBanner();
-                menuData=new Il2CppSystem.Tuple<LootSet,int>(receipt.Loot,receipt.Tier);
-                deadline=now+5000;
-                manager.OpenMenu(SceneNames.BossTierRewardUI,menuData,false,true);
+    // BTD6 58.2's WaitAndShowRewardsPopup builds the menu argument and opens
+    // BossTierRewardUI. Only the display routine runs, never BossDefeated again.
+    // Keep compiler-generated interop types out of Tick if a future build renames them.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void OpenNative(Receipt receipt)
+    {
+        var context=new InGame.__c__DisplayClass415_0{
+            __4__this=receipt.Game,bossTier=receipt.Tier,isShowingBossLeaderboardScore=false
+        };
+        var popup=new InGame.__c__DisplayClass415_1{
+            field_Public___c__DisplayClass415_0_0=context,lootSet=receipt.Loot
+        };
+        var task=popup.Method_Internal_Task_0();
+        if(task==null || task.IsFaulted || task.IsCanceled)
+            throw new InvalidOperationException("The game could not open the reward menu.");
+    }
+
+    static void OpenDirect(MenuManager manager,Receipt receipt)
+    {
+        retried=true;
+        deadline=Environment.TickCount64+5000;
+        manager.OpenMenu(SceneNames.BossTierRewardUI,
+            new Il2CppSystem.Tuple<LootSet,int>(receipt.Loot,receipt.Tier),false,true);
+    }
+
+    public static void Tick()
+    {
+        var receipt=final??opening??(waiting.Count>0?waiting.Peek():null);
+        if(receipt==null)return;
+        try{
+            if(!receipt.Game || !InGame.instance || InGame.instance.Pointer!=receipt.Game.Pointer ||
+               receipt.Game.GameType!=GameType.BossChallenge){Reset();return;}
+            var manager=MenuManager.instance;
+            if(!manager || manager.IsTransitioning || manager.IsClosingOrOpeningMenu)return;
+            var top=manager.GetCurrentMenu();
+            if(final!=null){
+                var victory=top?top.TryCast<BossVictoryScreen>():null;
+                if(!victory || !victory.leaderboardScreen || victory.isEventMode)return;
+                final=null;
+                // Boss Challenge hides these reward objects. Restore only the
+                // display, without passing paid loot back through OnVictory.
+                var objects=victory.lootObjects;
+                if(objects!=null)
+                    foreach(var obj in objects)if(obj)obj.SetActive(true);
+                victory.leaderboardScreen.SetLoot(receipt.Loot);
+                MelonLogger.Msg($"[Boss Archive] Tier 5 bound to the victory screen ({receipt.Loot?.Count??0} items).");
                 return;
             }
-            MelonLogger.Warning("[Boss Archive] Timed out waiting for tier rewards. Showing a banner.");
+            if(top && top.TryCast<BossVictoryScreen>()){Reset();return;}
+            if(top && top.TryCast<BossTierRewardScreen>()){
+                // Bind may reuse an equal loot set from an earlier tier.
+                // Seeing the menu also confirms delivery if the observer missed it.
+                opening=null;
+                return;
+            }
+            if(PopupScreen.instance && PopupScreen.instance.IsPopupActiveOrLoading())return;
+            if(opening!=null){
+                if(Environment.TickCount64<deadline || manager.menuQueue?.Count>0)return;
+                if(!retried){
+                    MelonLogger.Warning($"[Boss Archive] Retrying the native tier {receipt.Tier} menu.");
+                    OpenDirect(manager,receipt);
+                }else{
+                    opening=null;
+                    MelonLogger.Warning($"[Boss Archive] Tier {receipt.Tier} menu did not open. Rewards already saved.");
+                }
+                return;
+            }
+            opening=waiting.Dequeue();
+            retried=false;
+            deadline=Environment.TickCount64+5000;
+            MelonLogger.Msg($"[Boss Archive] Opening native tier {receipt.Tier} rewards (co-op={receipt.Game.IsCoop}).");
+            try{OpenNative(receipt);}
+            catch(Exception ex) when(opening!=null){
+                MelonLogger.Warning("[Boss Archive] Opening the native reward menu directly: "+ex.Message);
+                OpenDirect(manager,receipt);
+            }
         }catch(Exception ex){
-            MelonLogger.Warning("[Boss Archive] Reward menu unavailable: "+ex.Message);
+            Reset();
+            MelonLogger.Warning("[Boss Archive] Reward display unavailable: "+ex.Message);
         }
-        ClearPending();
-        Banner(receipt);
     }
 
-    // Observe our own screen only. The game owns its title, layout, reward
-    // icons, input handling and close action. It never receives a second grant.
     [HarmonyPatch(typeof(BossTierRewardScreen),nameof(BossTierRewardScreen.Open))]
     static class OpenTier
     {
-        static void Postfix(BossTierRewardScreen __instance,Il2CppSystem.Object __0)
+        static void Postfix(BossTierRewardScreen __instance)
         {
-            var receipt=pending;
-            if(receipt==null || menuData==null || __0==null || __0.Pointer!=menuData.Pointer)return;
-            ClearPending();
+            var receipt=opening;
+            if(receipt==null)return;
             try{
-                var bound=__instance.lootPanel?.lootSet;
+                var panel=__instance.lootPanel;
+                var bound=panel?.lootSet;
+                if(bound==null || bound.Pointer!=receipt.Loot.Pointer)return;
+                opening=null;
                 bool title=!string.IsNullOrWhiteSpace(__instance.titleTxt?.text);
                 bool button=__instance.playOnBtn && __instance.playOnBtn.gameObject.activeSelf;
-                if(bound==null || bound.Pointer!=receipt.Loot.Pointer || !title || !button)
-                    MelonLogger.Warning($"[Boss Archive] Check tier {receipt.Tier} panel: title={title}, Play On={button}, items={bound?.Count??0}.");
+                if(!title || !button)
+                    MelonLogger.Warning($"[Boss Archive] Check tier {receipt.Tier} panel: title={title}, Play On={button}.");
                 else MelonLogger.Msg($"[Boss Archive] Native tier {receipt.Tier} reward screen bound {bound.Count} items with title and Play On.");
             }catch(Exception ex){
+                opening=null;
                 MelonLogger.Warning("[Boss Archive] Could not verify tier reward screen: "+ex.Message);
             }
-        }
-    }
-
-    // A non-interactive overlay leaves the victory screen and co-op simulation
-    // in control. Use real converted loot, including the actual Insta-Monkey.
-    static void Banner(Receipt receipt)
-    {
-        try{
-            ClearBanner();
-            var loot=receipt.Loot;
-            int count=loot?.Count??0;
-            var font=receipt.Game.roundHintTxt;
-            banner=new GameObject("Archive tier rewards",Il2CppType.Of<RectTransform>());
-            var canvas=banner.AddComponent<Canvas>();
-            canvas.renderMode=RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder=30000;
-            var scale=Math.Min(Screen.width/1920f,Screen.height/1080f);
-            int width=Math.Max(590,count*126+74);
-            var box=Browser.Art(banner.transform,S.MainBGPanelBlue,0,0,width,count>0?218:100,true);
-            box.anchorMin=box.anchorMax=new Vector2(.5f,1);
-            box.pivot=new Vector2(.5f,1);
-            box.anchoredPosition=new Vector2(0,-86*scale);
-            box.localScale=new Vector3(scale,scale,1);
-            void Text(string message,int x,int y,int w,int size,Color color){
-                var label=Browser.Rect("Label",box,x,y,w,size+12).gameObject.AddComponent<TextMeshProUGUI>();
-                if(font){label.font=font.font;label.fontSharedMaterial=font.fontSharedMaterial;}
-                label.color=color;
-                label.raycastTarget=false;
-                label.alignment=TextAlignmentOptions.Center;
-                label.enableAutoSizing=true;label.fontSizeMax=size;label.fontSizeMin=size*.55f;
-                label.fontSize=size;label.text=message;
-            }
-            Text(count>0?$"Tier {receipt.Tier} rewards":$"Tier {receipt.Tier} · Already claimed",
-                0,count>0?66:0,width-52,36,new Color32(255,221,88,255));
-            for(int i=0;i<count;i++){
-                int x=(2*i-count+1)*63;
-                var item=loot[i];
-                var icon=Browser.Rect("Reward",box,x,-4,92,82).gameObject.AddComponent<Image>();
-                icon.raycastTarget=false;icon.preserveAspect=true;
-                item.ApplySprite(icon);
-                Text("×"+Math.Max(1,item.GetQuantity()),x,-64,116,29,Color.white);
-            }
-            hideAt=Environment.TickCount64+(count>0?6000:2500);
-        }catch(Exception ex){
-            ClearBanner();
-            MelonLogger.Warning("[Boss Archive] Reward notification unavailable: "+ex.Message);
         }
     }
 }

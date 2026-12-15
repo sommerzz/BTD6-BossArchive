@@ -10,8 +10,7 @@ internal sealed class TierNotices
 {
     readonly System.Collections.Generic.HashSet<int> seen=new();
     public bool First(int tier)=>tier is >=1 and <=5 && seen.Add(tier);
-    public static bool UsePlayOn(int tier,bool coop,bool awarded)=>
-        awarded && !coop && tier is >=1 and <5;
+    public static bool UsePlayOn(int tier,bool awarded)=>awarded && tier is >=1 and <5;
 }
 
 // Keep the UI and grant path on the same tables.

@@ -172,11 +172,9 @@ foreach($attempt in 1..2){
     foreach($tier in 1..5){
         $first=$noticeType.GetMethod('First')
         if(!$first.Invoke($notices,@($tier)) -or $first.Invoke($notices,@($tier))){throw 'Wrong tier notification count'}
-        foreach($coop in $false,$true){
-            foreach($paid in $false,$true){
-                $popup=$noticeType.GetMethod('UsePlayOn').Invoke($null,@($tier,$coop,$paid))
-                if($popup -ne ($paid -and !$coop -and $tier -lt 5)){throw "Unexpected Play On at tier $tier"}
-            }
+        foreach($paid in $false,$true){
+            $popup=$noticeType.GetMethod('UsePlayOn').Invoke($null,@($tier,$paid))
+            if($popup -ne ($paid -and $tier -lt 5)){throw "Unexpected Play On at tier $tier"}
         }
     }
 }

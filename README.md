@@ -72,7 +72,7 @@ The catalog has passed automated checks. Gameplay and private co-op still need i
 
 **Rewards is off by default.** Turn it on before starting a new run to earn rewards as you defeat each boss tier. The setting is saved locally. Rewards can change your signed-in profile, so use a separate test profile if you want to keep your main profile unchanged.
 
-In solo runs, tiers 1–4 use the game's boss reward screen, including its localized title, item layout and **Play On** button. If another menu is open, the mod waits briefly before falling back to a banner. Tier 5 and private co-op use a brief banner so the victory screen and other players can continue. Replaying a previously rewarded tier shows **Already claimed**. Closing a notification never grants a second reward.
+In solo and private co-op runs, newly earned rewards for tiers 1–4 use the game's boss reward screen with its localized title, item layout and **Play On** button. Previously claimed tiers 1–4 are skipped. Tier 5 uses the reward area of the boss victory screen. The mod saves each claim before displaying it. Closing a menu never grants a second reward.
 
 The archive lacks a complete weekly reward history. It uses a [standard boss event reward schedule](https://bloons.fandom.com/wiki/Boss_Bloon#BTD6_(Boss_Bloon_Event)). MM stands for Monkey Money. Each Insta-Monkey is drawn at random from the indicated tier.
 
@@ -149,13 +149,14 @@ From the repository root, run these commands in PowerShell 7 on Windows with the
 .\build.ps1
 .\tools\verify.ps1
 .\tools\verify-profile.ps1
+.\tools\verify-reward-view.ps1
 ```
 
 The build writes `bin/BossArchive.dll`. The default paths assume the Steam installation, Roslyn from Visual Studio 2022 Build Tools, and .NET 6.0.36. Use `-Game`, `-Compiler`, and `-Runtime` to override the game directory, compiler executable, and runtime directory.
 
 The offline checks read the embedded catalog and verify sorting, categories, tower caps, special rounds, and differences between Normal and Elite. The tests also check menu return behavior, reward tiers, and claim tracking. Pass `-Binary` with an absolute DLL path to check an installed copy.
 
-The offline suite simulates merging progress between two PCs. The separate profile test runs the save adapter against in-memory game objects to check map isolation, missing slots, rollback and recovery after replacing a save. Neither test contacts the BTD6 cloud service.
+The offline suite simulates merging progress between two PCs. The separate profile test runs the save adapter against in-memory game objects to check map isolation, missing slots, rollback and recovery after replacing a save. The reward view test simulates solo and co-op menus, delayed popups, retries and the victory screen. These tests do not contact the BTD6 cloud service.
 
 Run `.\tools\verify.ps1 -Online` to recover a missing event and exercise download, persistence and reload of its Normal and Elite solo boards in a temporary directory. The upstream data service can change.
 
