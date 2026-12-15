@@ -39,7 +39,7 @@ $nav=[Activator]::CreateInstance($navType,$true)
 $viewType=$assembly.GetType('BossArchive.ArchiveView',$true)
 function New-ArchiveLocation([string]$name){
     $pageType=[Enum]::Parse($viewType,$name)
-    [Activator]::CreateInstance($locationType,[object[]]@('preview',0,2025,3,4,$true,'selected',$false,$pageType))
+    [Activator]::CreateInstance($locationType,[object[]]@('preview',0,2025,3,[single]4.375,$true,'selected',$false,$pageType))
 }
 $view=New-ArchiveLocation Event
 $child=New-ArchiveLocation List
@@ -64,7 +64,7 @@ Assert-ArchiveStep $true $false $false Wait
 Assert-ArchiveStep $true $true $true Wait
 Assert-ArchiveStep $true $false $true Restore
 if(![object]::ReferenceEquals($view,$nav.Pending)){throw 'Nested menu changed the archive location'}
-if(!$nav.Pending.BackToList -or $nav.Pending.Page -ne 4 -or !$nav.Pending.Elite){
+if(!$nav.Pending.BackToList -or $nav.Pending.Offset -ne 4.375 -or !$nav.Pending.Elite){
     throw 'The event page lost its return point or difficulty'
 }
 $navType.GetMethod('Clear').Invoke($nav,$null)
@@ -84,29 +84,53 @@ $navType.GetMethod('Clear').Invoke($nav,$null)
 Assert-ArchiveStep $true $false $false None
 Assert-ArchiveStep $true $false $true None
 'Archive return state verified'
-$wheelType=$assembly.GetType('BossArchive.WheelPaging',$true)
-$wheel=[Activator]::CreateInstance($wheelType,$true)
-function Assert-WheelStep([single]$delta,[long]$time,[int]$expected){
-    $result=$wheelType.GetMethod('Read').Invoke($wheel,@($delta,$time))
-    if($result -ne $expected){throw "Wheel input $delta at $time ms returned $result instead of $expected"}
+$scrollType=$assembly.GetType('BossArchive.ArchiveScroll',$true)
+$scroll=[Activator]::CreateInstance($scrollType,$true)
+$resetScroll=$scrollType.GetMethod('Reset')
+$wheelInput=$scrollType.GetMethod('Wheel')
+$advance=$scrollType.GetMethod('Advance')
+$resetScroll.Invoke($scroll,@(286,[single](0)))
+$wheelInput.Invoke($scroll,@([single](-0.25)))
+[void]$advance.Invoke($scroll,@([single](1/60)))
+if($scroll.Offset -le 0 -or $scroll.Offset -ge 0.2125){throw 'No continuous motion for fractional wheel input'}
+$wheelInput.Invoke($scroll,@([single](-1)))
+[void]$advance.Invoke($scroll,@([single](1/60)))
+$before=$scroll.Offset
+$wheelInput.Invoke($scroll,@([single](0.05)))
+[void]$advance.Invoke($scroll,@([single](1/60)))
+if($scroll.Offset -ge $before){throw 'Wheel did not reverse immediately'}
+foreach($rate in 30,60,120){
+    $resetScroll.Invoke($scroll,@(286,[single](0)))
+    $wheelInput.Invoke($scroll,@([single](-1)))
+    for($i=0;$i -lt $rate/10;$i++){[void]$advance.Invoke($scroll,@([single](1/$rate)))}
+    if([math]::Abs($scroll.Offset-0.85*(1-[math]::Exp(-1.6))) -gt 0.001){throw "Scroll depends on frame rate $rate"}
 }
-Assert-WheelStep -1 1000 0
-Assert-WheelStep -1 1100 1
-Assert-WheelStep -120 1140 0
-Assert-WheelStep -10 1419 0
-Assert-WheelStep 0 1420 0
-Assert-WheelStep 120 1420 -1
-Assert-WheelStep 0.5 1800 0
-Assert-WheelStep 0.5 1820 0
-Assert-WheelStep 0.5 1840 0
-Assert-WheelStep 0.5 1860 -1
-Assert-WheelStep 1 2400 0
-Assert-WheelStep -1 2470 0
-Assert-WheelStep -1 3300 0
-$wheelType.GetMethod('Reset').Invoke($wheel,$null)
-Assert-WheelStep -1 3350 0
-Assert-WheelStep -1 3400 1
-'Wheel speed, fractional input, direction changes and idle reset verified'
+$resetScroll.Invoke($scroll,@(286,[single](4.375)))
+$scrollType.GetMethod('Page').Invoke($scroll,@(1))
+[void]$advance.Invoke($scroll,@([single](1)))
+if($scroll.Offset -ne 9.375){throw 'Page arrow lost fractional position'}
+$resetScroll.Invoke($scroll,@(286,[single](0)))
+foreach($i in 1..40){$wheelInput.Invoke($scroll,@([single](-120)))}
+[void]$advance.Invoke($scroll,@([single](1)))
+if($scroll.Offset -ne 5){throw 'Excess wheel motion queued'}
+$visible=$scrollType.GetField('VisibleRows').GetRawConstantValue()
+$pool=$scrollType.GetField('PoolSize').GetRawConstantValue()
+foreach($count in 0,1,4,5,6,8,9,251,286){
+    $resetScroll.Invoke($scroll,@($count,[single](9999)))
+    if($scroll.Offset -ne [math]::Max(0,$count-$visible)){throw 'Scroll did not clamp to filtered list'}
+    for($i=0;$i -lt $count;$i++){
+        $resetScroll.Invoke($scroll,@($count,[single]($i+0.75)))
+        $end=[math]::Min($count,[math]::Ceiling($scroll.Offset)+$visible)
+        if($scroll.First -lt 0 -or $scroll.First -gt $scroll.Offset -or $scroll.First+$pool -lt $end){
+            throw "Missing visible rows at $($scroll.Offset) of $count"
+        }
+    }
+    $resetScroll.Invoke($scroll,@($count,[single](0)))
+    $wheelInput.Invoke($scroll,@([single](20)))
+    [void]$advance.Invoke($scroll,@([single](1)))
+    if($scroll.Offset -ne 0){throw 'Wheel exceeded top of list'}
+}
+'Continuous scrolling, direction, frame rates, position restore and row pool verified'
 $noticeType=$assembly.GetType('BossArchive.TierNotices',$true)
 foreach($attempt in 1..2){
     $notices=[Activator]::CreateInstance($noticeType,$true)
@@ -125,6 +149,23 @@ foreach($attempt in 1..2){
 $planType=$assembly.GetType('BossArchive.RewardPlan',$true)
 $ledger=$assembly.GetType('BossArchive.ClaimLedger',$true)
 $progress=$assembly.GetType('BossArchive.ArchiveProgress',$true)
+$hidden=$progress.GetMethod('Hidden')
+foreach($wonNormal in $false,$true){
+    foreach($wonElite in $false,$true){
+        $expected=@(($wonNormal -or $wonElite),$wonNormal,$wonElite,($wonNormal -and $wonElite))
+        foreach($mode in 0..3){
+            if($hidden.Invoke($null,@($wonNormal,$wonElite,$mode)) -ne $expected[$mode]){
+                throw "Wrong completion filter for mode $mode"
+            }
+        }
+    }
+}
+$testEvents=[Array]::CreateInstance($events.GetType().GetElementType(),2)
+foreach($i in 0..1){
+    $testEvents[$i]=[Activator]::CreateInstance($events.GetType().GetElementType(),$true)
+    $testEvents[$i].id='event'+($i+1)
+}
+$snapshot=$progress.GetMethod('Snapshot')
 [string]$fixture=Join-Path $root ('bin\test-claims-'+[guid]::NewGuid().ToString('N'))
 $keys=@{}
 try{
@@ -136,6 +177,9 @@ try{
     foreach($tier in 1..4){$record.Invoke($null,$normal+@($tier))}
     if($cleared.Invoke($null,$normal)){throw 'Incomplete run marked as cleared'}
     foreach($attempt in 1..2){$record.Invoke($null,$normal+@(5))}
+    $marks=$snapshot.Invoke($null,@($fixture,'profile1',$testEvents))
+    if($marks.Count -ne 1 -or !$marks['event1'].Item1 -or $marks['event1'].Item2){throw 'Wrong list badges for Normal clear'}
+    if($snapshot.Invoke($null,@($fixture,'profile2',$testEvents)).Count -ne 0){throw 'List included another profile'}
     if(!$cleared.Invoke($null,$normal) -or $cleared.Invoke($null,$elite) -or
        $cleared.Invoke($null,@($fixture,'profile2','event1',$false)) -or
        $cleared.Invoke($null,@($fixture,'profile1','event2',$false)) -or
@@ -175,6 +219,9 @@ try{
         }
     }
     if(!$cleared.Invoke($null,$normal) -or !$cleared.Invoke($null,$elite)){throw 'Missing legacy Elite clear'}
+    $marks=$snapshot.Invoke($null,@($fixture,'profile1',$testEvents))
+    if($marks.Count -ne 2 -or !$marks['event1'].Item2 -or !$marks['event2'].Item1){throw 'Legacy clears missing in list'}
+    'All 16 completion filter cases and per-profile list badges verified'
     "Verified completion markers, legacy clears, all tier plans and $($keys.Count) independent claim keys"
 }finally{
     if(Test-Path -LiteralPath $fixture){

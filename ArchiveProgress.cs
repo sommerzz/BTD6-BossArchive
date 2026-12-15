@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace BossArchive;
@@ -6,6 +8,33 @@ namespace BossArchive;
 // reserve a reward or prevent the player from earning it on another run.
 internal static class ArchiveProgress
 {
+    public static bool Hidden(bool normal,bool elite,int mode)=>mode switch {
+        1=>normal,2=>elite,3=>normal && elite,_=>normal || elite
+    };
+
+    // Look up the files once when opening the list. Filtering and recycling
+    // rows must not touch the disk as the user scrolls.
+    public static Dictionary<string,(bool Normal,bool Elite)> Snapshot(string directory,string profile,Event[] events)
+    {
+        var result=new Dictionary<string,(bool,bool)>();
+        if(string.IsNullOrWhiteSpace(profile) || !Directory.Exists(directory))return result;
+        var files=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try{
+            foreach(var file in Directory.EnumerateFiles(directory))files.Add(Path.GetFileName(file));
+        }catch(IOException){return result;}
+        catch(UnauthorizedAccessException){return result;}
+        bool Won(string id,bool elite){
+            var key=ClaimLedger.Key(profile,id,elite,5);
+            return (files.Contains(key+".clear") || files.Contains(key+".claim")) &&
+                Cleared(directory,profile,id,elite);
+        }
+        foreach(var e in events){
+            bool normal=Won(e.id,false),elite=Won(e.id,true);
+            if(normal || elite)result[e.id]=(normal,elite);
+        }
+        return result;
+    }
+
     public static bool Cleared(string directory,string profile,string eventId,bool elite)
     {
         if(string.IsNullOrWhiteSpace(profile) || string.IsNullOrEmpty(eventId))return false;

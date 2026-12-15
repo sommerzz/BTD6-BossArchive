@@ -2,6 +2,7 @@ using Il2CppAssets.Scripts.Unity.Menu;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Models.Store.Loot;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Globalization;
 using UnityEngine;
@@ -24,11 +25,19 @@ internal sealed class Browser
     readonly RectTransform root;
     RectTransform overlay,panel;
     ArchiveView view;
-    readonly WheelPaging wheel=new();
+    readonly ArchiveScroll scroll=new();
+    readonly EventRow[] rows=new EventRow[ArchiveScroll.PoolSize];
+    static readonly string[] completionModes={"Either","Normal","Elite","Both"};
+    int ModeIndex=>Math.Clamp(ArchiveMod.CompletionMode.Value,0,completionModes.Length-1);
+    Dictionary<string,(bool Normal,bool Elite)> completions;
+    Event[] list=Array.Empty<Event>();
+    RectTransform content,thumb;
+    TMP_Text range;
+    int firstRow=-1,rangeStart=-1;
+    const int RowHeight=108,ViewHeight=ArchiveScroll.VisibleRows*RowHeight;
     TMP_Text caption;
     readonly string[] bosses=Enum.GetNames<BossType>();
-    int category,page,year,boss=-1,pages;
-    const int Size=5;
+    int category,year,boss=-1;
     static readonly Color Gold=new Color32(255,222,95,255),Pale=new Color32(182,231,255,255),
         Coral=new Color32(255,166,113,255),Mint=new Color32(140,255,160,255);
     static readonly Color Rim=new Color32(102,184,247,255), Ink=new Color32(22,48,82,255),
@@ -79,7 +88,7 @@ internal sealed class Browser
     }
     public void Hide(){
         Opened=false;
-        wheel.Reset();
+        ClearRows();
         view=ArchiveView.List;
         if(overlay){overlay.gameObject.SetActive(false);UObject.Destroy(overlay.gameObject);}
         overlay=panel=null;
@@ -90,9 +99,11 @@ internal sealed class Browser
         notice=null;
         Render();
     }
-    internal ArchiveLocation Location {get;private set;}
+    ArchiveLocation location;
+    internal ArchiveLocation Location=>location==null?null:location with {Offset=scroll.Offset};
     internal void Restore(ArchiveLocation state){
-        category=state.Category; year=state.Year; boss=state.Boss; page=state.Page; elite=state.Elite;
+        category=state.Category; year=state.Year; boss=state.Boss; elite=state.Elite;
+        scroll.Reset(ArchiveMod.Events.Length,state.Offset);
         preview=ArchiveMod.Events.FirstOrDefault(e=>e.id==state.PreviewId);
         view=preview==null?ArchiveView.List:state.View;
         var selected=ArchiveMod.Events.FirstOrDefault(e=>e.id==state.SelectedId);
@@ -105,14 +116,17 @@ internal sealed class Browser
         preview=ArchiveMod.Selected;
         category=preview.source=="Map only"?1:0;
         year=0;boss=-1;
-        var group=Filtered();
-        page=Math.Max(0,Array.FindIndex(group,e=>e.id==preview.id))/Size;
+        scroll.Reset(0,0);
         elite=screen.IsEliteSelected;
         view=ArchiveView.Review;
         Show();
         return true;
     }
-    Event[] Filtered()=>ArchiveMod.Events.Where(e=>(e.source=="Map only")== (category==1))
+    bool Included(Event e){
+        if(!ArchiveMod.HideCompleted.Value || !completions.TryGetValue(e.id,out var won))return true;
+        return !ArchiveProgress.Hidden(won.Normal,won.Elite,ModeIndex);
+    }
+    Event[] Filtered(Event[] available)=>available.Where(e=>(e.source=="Map only")== (category==1))
         .Where(e=>(year==0||e.LocalStart.Year==year)&&(boss<0||
             bosses[boss].Equals(e.boss,StringComparison.OrdinalIgnoreCase)))
         .OrderBy(e=>e.source=="Open Data"?0:1).ThenByDescending(e=>e.start).ToArray();
@@ -150,39 +164,26 @@ internal sealed class Browser
         shade.raycastTarget=true;
         Render();
     }
-    void Tab(int t){category=t;page=year=0;boss=-1;Filter();}
-    void Filter(){wheel.Reset();preview=null;page=0;notice=null;Render();}
-    void Page(int delta){
-        int next=Math.Clamp(page+delta,0,pages-1);
-        if(next==page)return;
-        page=next;preview=null;notice=null;Render();
+    void Tab(int t){category=t;year=0;boss=-1;Filter();}
+    void Filter(){scroll.Reset(0,0);preview=null;notice=null;Render();}
+    void ClearRows(){
+        Array.Clear(rows,0,rows.Length);
+        content=thumb=null;
+        range=null;
+        firstRow=rangeStart=-1;
     }
     public void Keyboard(){
-        if(view!=ArchiveView.List)return;
-        if(Input.GetKeyDown(KeyCode.RightArrow)){wheel.Reset();Page(1);return;}
-        if(Input.GetKeyDown(KeyCode.LeftArrow)){wheel.Reset();Page(-1);return;}
-        var turn=wheel.Read(Input.mouseScrollDelta.y,Environment.TickCount64);
-        if(turn!=0)Page(turn);
+        if(view!=ArchiveView.List || !content)return;
+        if(Input.GetKeyDown(KeyCode.RightArrow))scroll.Page(1);
+        else if(Input.GetKeyDown(KeyCode.LeftArrow))scroll.Page(-1);
+        else scroll.Wheel(Input.mouseScrollDelta.y);
+        if(scroll.Advance(Time.unscaledDeltaTime))PositionRows();
     }
     static RectTransform Tint(Transform parent,float x,float y,float w,float h,Color color)
     {
         var t=Art(parent,S.InsertPanelWhite,x,y,w,h,true);
         t.GetComponent<Image>().color=color;
         return t;
-    }
-    RectTransform Framed(Transform host,float x,float y,int w,int h,bool selected,Color fill)
-    {
-        var box=Tint(host,x,y,w,h,selected?Gold:Rim);
-        Tint(box,0,0,w-6,h-6,Ink);
-        Tint(box,0,0,w-12,h-12,fill);
-        var sprite=selected&&frameGold?frameGold:frame;
-        if(sprite){
-            var edge=Rect("Leaderboard frame",box,0,0,w,h).gameObject.AddComponent<Image>();
-            edge.raycastTarget=false;
-            edge.sprite=sprite;
-            edge.type=sprite.border.sqrMagnitude>0?Image.Type.Sliced:Image.Type.Simple;
-        }
-        return box;
     }
     static void Hit(Transform host,string name,float x,float y,float w,float h,Action onClick)
     {
@@ -193,7 +194,7 @@ internal sealed class Browser
         action.targetGraphic=mask;
         action.onClick.AddListener((UnityAction)onClick);
     }
-    void Check(Transform parent,string title,MelonLoader.MelonPreferences_Entry<bool> setting,int x,int y,int w)
+    void Check(Transform parent,string title,MelonLoader.MelonPreferences_Entry<bool> setting,int x,int y,int w,bool filter=false)
     {
         var field=Rect(title,parent,x,y,w,58);
         int left=26-w/2;
@@ -204,28 +205,21 @@ internal sealed class Browser
             setting.Value=!setting.Value;
             MelonLoader.MelonPreferences.Save();
             notice=null;
-            Render();
+            if(filter)Filter();else Render();
         });
     }
     public void Render()
     {
         if(!Visible)return;
+        ClearRows();
         if(panel){panel.gameObject.SetActive(false);UObject.Destroy(panel.gameObject);}
         // Reserve the bottom of the screen for the game's foreground controls.
         // Both pages fit above y = -342 in the 1920 x 1080 reference canvas.
         var all=ArchiveMod.Events;
-        var list=Filtered();
-        int index=preview==null?-1:Array.FindIndex(list,e=>e.id==preview.id);
-        if(index>=0)page=index/Size;
-        pages=Math.Max(1,(list.Length+Size-1)/Size);
-        page=Math.Min(page,pages-1);
-        var slice=list.Skip(page*Size).Take(Size).ToArray();
-        if(index<0){
-            // Never silently swap in a different event when the catalog updates.
-            view=ArchiveView.List;
-            preview=null;
-        }else preview=list[index];
-        Location=new(preview?.id,category,year,boss,page,elite,
+        // A review launched directly from Boss Challenge is independent of list filters.
+        if(preview!=null)preview=all.FirstOrDefault(e=>e.id==preview.id);
+        if(preview==null)view=ArchiveView.List;
+        location=new(preview?.id,category,year,boss,scroll.Offset,elite,
             ArchiveMod.Selected?.id,screen.IsEliteSelected,view);
         if(view!=ArchiveView.List){
             panel=Art(overlay,S.MainBGPanelGrey,0,68,1280,804,true);
@@ -234,6 +228,10 @@ internal sealed class Browser
             return;
         }
 
+        completions=ArchiveRewards.Completions();
+        var available=all.Where(Included).ToArray();
+        list=Filtered(available);
+        scroll.Reset(list.Length,scroll.Offset);
         panel=Art(overlay,S.MainBGPanelBlue,0,68,1672,820,true);
         var years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1))
             .Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
@@ -248,20 +246,52 @@ internal sealed class Browser
         ButtonAt(panel,S.CloseBtn,"",Back,775,350,85,85);
         for(int i=0;i<2;i++){
             int k=i;
-            var count=all.Count(e=>(e.source=="Map only")== (k==1));
+            var count=available.Count(e=>(e.source=="Map only")== (k==1));
             ButtonAt(panel,k==category?S.YellowBtnLong:S.BlueBtnLong,
                 (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-637+k*326,259,310,66);
         }
+        Check(panel,"Hide completed",ArchiveMod.HideCompleted,45,259,346,true);
+        if(ArchiveMod.HideCompleted.Value)
+            ButtonAt(panel,S.BlueBtnLong,completionModes[ModeIndex],()=>{
+                ArchiveMod.CompletionMode.Value=(ModeIndex+1)%completionModes.Length;
+                MelonLoader.MelonPreferences.Save();
+                Filter();
+            },350,259,224,64);
         Check(panel,"Show scoring",ArchiveMod.ShowScoring,641,259,300);
-        if(list.Length==0)Label(panel,"Try another year or boss",0,0,880,90,40,Color.white);
-        for(int i=0;i<slice.Length;i++)Row(slice[i],163-i*108);
+        if(list.Length==0)Label(panel,"No events match these filters",0,0,1080,90,40,Color.white);
+        var viewport=Rect("Event viewport",panel,0,-53,1590,ViewHeight);
+        viewport.gameObject.AddComponent<RectMask2D>();
+        content=Rect("Events",viewport,0,0,1590,ViewHeight);
+        if(scroll.Limit>0){
+            var track=Tint(panel,804,-53,10,ViewHeight,Ink);
+            thumb=Tint(track,0,0,10,Math.Max(30,ViewHeight*ArchiveScroll.VisibleRows/(float)list.Length),Pale);
+        }
         ButtonAt(panel,S.BlueBtnLong,"Refresh",()=>{ArchiveMod.UpdateList();Render();},-683,-359,218,65);
         if(ArchiveMod.Selected!=null)
             ButtonAt(panel,S.BlueBtnLong,"Clear selection",()=>{ArchiveMod.ResetSelection();Hide();},-392,-359,330,65);
         Label(panel,ArchiveMod.Status,ArchiveMod.Selected==null?-261:63,-359,382,55,24,Pale);
-        ButtonAt(panel,S.BlueBtn,"<",()=>Page(-1),407,-359,76,65);
-        Label(panel,(page+1)+" / "+pages,581,-359,228,57,33,Color.white);
-        ButtonAt(panel,S.BlueBtn,">",()=>Page(1),754,-359,76,65);
+        ButtonAt(panel,S.BlueBtn,"<",()=>scroll.Page(-1),407,-359,76,65);
+        range=Label(panel,"",581,-359,240,57,30,Color.white);
+        ButtonAt(panel,S.BlueBtn,">",()=>scroll.Page(1),754,-359,76,65);
+        PositionRows();
+    }
+    void PositionRows()
+    {
+        content.anchoredPosition=new Vector2(0,scroll.Offset*RowHeight);
+        if(thumb)thumb.anchoredPosition=new Vector2(0,(ViewHeight-thumb.sizeDelta.y)*(.5f-scroll.Offset/scroll.Limit));
+        int start=(int)Math.Round(scroll.Offset);
+        if(rangeStart!=start){
+            rangeStart=start;
+            range.text=list.Length==0?"0 / 0":$"{start+1}–{Math.Min(start+ArchiveScroll.VisibleRows,list.Length)} / {list.Length}";
+        }
+        if(firstRow==scroll.First)return;
+        firstRow=scroll.First;
+        int end=Math.Min(firstRow+rows.Length,list.Length);
+        for(int i=firstRow;i<end;i++){
+            int slot=i%rows.Length;
+            var row=rows[slot]??=new EventRow(this);
+            row.Bind(list[i],i);
+        }
     }
     static bool Available(Event e,out BossType type){
         return Enum.TryParse(e.boss,true,out type)&&GameData.Instance.mapSet.TryGetMapDetails(e.map,out var map)&&map!=null;
@@ -269,6 +299,10 @@ internal sealed class Browser
     static void MapImage(Transform parent,Event e,int x,int y,int width,int height)
     {
         if(!GameData.Instance.mapSet.TryGetMapDetails(e.map,out var map)||map==null)return;
+        MapFrame(parent,x,y,width,height).SetSprite(map.mapSprite);
+    }
+    static Image MapFrame(Transform parent,int x,int y,int width,int height)
+    {
         // Use a rectangular border for a rectangular sprite, including the
         // list thumbnails. Neither edge depends on a sliced panel's radius.
         var border=Rect("Map border",parent,x,y,width,height);
@@ -277,56 +311,102 @@ internal sealed class Browser
         var inset=Rect("Map inset",border,0,0,width-6,height-6).gameObject.AddComponent<Image>();
         inset.color=Ink;inset.raycastTarget=false;
         var img=Rect("Map",border,0,0,width-10,height-10).gameObject.AddComponent<Image>();
-        img.SetSprite(map.mapSprite);
         img.raycastTarget=false;
+        return img;
     }
     static string Source(Event e)=>e.source=="Open Data"?"Event rules":e.source=="Wiki"?"Recreated":"Map only";
     static Color SourceColor(Event e)=>e.source=="Open Data"?Mint:e.source=="Wiki"?Gold:Coral;
-    void CompletionMarks(Transform parent,Event e)
+    // Keep a small pool of rows and only rebind the ones entering the viewport.
+    // The click handlers always read the current event for their slot.
+    sealed class EventRow
     {
-        bool normal=ArchiveRewards.Cleared(e,false),hard=ArchiveRewards.Cleared(e,true);
-        void Mark(bool isElite,int y){
-            var badge=Tint(parent,586,y,144,38,isElite?new Color32(87,43,139,255):new Color32(12,83,78,255));
-            Art(badge,S.TickGreenIcon,-50,1,32,32);
-            Label(badge,isElite?"Elite":"Normal",17,1,100,31,22,isElite?Gold:Mint);
-        }
-        if(normal)Mark(false,hard?21:0);
-        if(hard)Mark(true,normal?-21:0);
-    }
-    void Row(Event e,int y)
-    {
-        bool focus=e.id==ArchiveMod.Selected?.id, score=ArchiveMod.ShowScoring.Value&&category==0;
-        var frame=Framed(panel,0,y,1584,102,focus,focus?new Color32(28,111,162,255):Dark);
-        var row=Rect("Event",frame,-80,0,1424,102);
-        bool playable=Available(e,out var type);
-        MapImage(row,e,-531,0,133,82);
-        if(playable){
-            var icon=Rect("Boss",row,-653,0,100,94).gameObject.AddComponent<Image>();
-            icon.SetSprite(GameData.Instance.bosses.GetBossData(type).eventIcon);
+        readonly Browser owner;
+        readonly RectTransform box,info,normal,elite;
+        readonly Image rim,fill,edge,map,icon;
+        readonly TMP_Text title,mapName,dates,source,standardScore,eliteScore,entries,unavailable;
+        Event entry;
+        BossType type;
+        bool playable;
+        public EventRow(Browser owner)
+        {
+            this.owner=owner;
+            box=Tint(owner.content,0,0,1584,102,Rim);
+            rim=box.GetComponent<Image>();
+            Tint(box,0,0,1578,96,Ink);
+            fill=Tint(box,0,0,1572,90,Dark).GetComponent<Image>();
+            if(frame || frameGold){
+                edge=Rect("Leaderboard frame",box,0,0,1584,102).gameObject.AddComponent<Image>();
+                edge.raycastTarget=false;
+            }
+            var row=Rect("Event",box,-80,0,1424,102);
+            map=MapFrame(row,-531,0,133,82);
+            icon=Rect("Boss",row,-653,0,100,94).gameObject.AddComponent<Image>();
             icon.preserveAspect=true;icon.raycastTarget=false;
+            title=owner.Label(row,"",-255,20,378,40,34,Color.white,true);
+            mapName=owner.Label(row,"",-255,-21,378,36,27,Gold,true);
+            bool score=ArchiveMod.ShowScoring.Value && owner.category==0;
+            dates=owner.Label(row,"",137,score?20:0,375,38,25,Pale);
+            if(score){
+                source=owner.Label(row,"",137,-19,365,34,24,Pale);
+                standardScore=owner.Label(row,"",458,26,249,30,21,Color.white);
+                eliteScore=owner.Label(row,"",458,0,249,30,21,Pale);
+                entries=owner.Label(row,"",458,-26,249,28,19,Mint);
+            }else source=owner.Label(row,"",458,0,249,46,28,Pale);
+            normal=Badge(false);
+            elite=Badge(true);
+            unavailable=owner.Label(box,"Unavailable",726,0,111,60,18,Coral);
+            Hit(box,"Inspect event",-58,0,1452,96,Inspect);
+            info=owner.ButtonAt(box,S.InfoBtn,"",Inspect,726,0,78,78);
         }
-        Label(row,e.Title,-255,20,378,40,34,Color.white,true);
-        Label(row,e.MapName,-255,-21,378,36,27,Gold,true);
-        Label(row,e.Dates,137,score?20:0,375,38,25,Pale);
-        if(score){
-            Label(row,Source(e),137,-19,365,34,24,SourceColor(e));
-            Label(row,e.Score(false)+" · Normal",458,26,249,30,21,Color.white);
-            Label(row,e.Score(true)+" · Elite",458,0,249,30,21,Pale);
-            Label(row,e.count.HasValue?e.count.Value.ToString("N0",CultureInfo.InvariantCulture)+" entries":"Entries unavailable",
-                458,-26,249,28,19,Mint);
-        }else Label(row,Source(e),458,0,249,46,28,SourceColor(e));
-        CompletionMarks(frame,e);
-        if(!playable){Label(frame,"Unavailable",726,0,111,60,18,Coral);return;}
+        RectTransform Badge(bool hard){
+            var badge=Tint(box,586,0,144,38,hard?new Color32(87,43,139,255):new Color32(12,83,78,255));
+            Art(badge,S.TickGreenIcon,-50,1,32,32);
+            owner.Label(badge,hard?"Elite":"Normal",17,1,100,31,22,hard?Gold:Mint);
+            return badge;
+        }
+        public void Bind(Event e,int index)
+        {
+            if(entry==e)return;
+            entry=e;
+            box.anchoredPosition=new Vector2(0,ViewHeight/2-RowHeight/2-index*RowHeight);
+            bool focus=e.id==ArchiveMod.Selected?.id;
+            rim.color=focus?Gold:Rim;
+            fill.color=focus?new Color32(28,111,162,255):Dark;
+            if(edge){
+                var sprite=focus&&frameGold?frameGold:frame;
+                edge.enabled=sprite!=null;
+                edge.sprite=sprite;
+                if(sprite)edge.type=sprite.border.sqrMagnitude>0?Image.Type.Sliced:Image.Type.Simple;
+            }
+            bool hasMap=GameData.Instance.mapSet.TryGetMapDetails(e.map,out var details) && details!=null;
+            map.enabled=hasMap;
+            if(hasMap)map.SetSprite(details.mapSprite);
+            playable=hasMap && Enum.TryParse(e.boss,true,out type);
+            icon.enabled=playable;
+            if(playable)icon.SetSprite(GameData.Instance.bosses.GetBossData(type).eventIcon);
+            info.gameObject.SetActive(playable);
+            unavailable.gameObject.SetActive(!playable);
+            title.text=e.Title;mapName.text=e.MapName;dates.text=e.Dates;
+            source.text=Source(e);source.color=SourceColor(e);
+            if(standardScore){
+                standardScore.text=e.Score(false)+" · Normal";
+                eliteScore.text=e.Score(true)+" · Elite";
+                entries.text=e.count.HasValue?e.count.Value.ToString("N0",CultureInfo.InvariantCulture)+" entries":"Entries unavailable";
+            }
+            owner.completions.TryGetValue(e.id,out var won);
+            normal.gameObject.SetActive(won.Normal);
+            elite.gameObject.SetActive(won.Elite);
+            normal.anchoredPosition=new Vector2(586,won.Elite?21:0);
+            elite.anchoredPosition=new Vector2(586,won.Normal?-21:0);
+        }
         void Inspect(){
-            wheel.Reset();
-            preview=e;
-            notice=null;
-            view=ArchiveView.Event;
-            Bind(e,type);
-            Render();
+            if(!playable || !owner.Visible || owner.view!=ArchiveView.List)return;
+            owner.preview=entry;
+            owner.notice=null;
+            owner.view=ArchiveView.Event;
+            owner.Bind(entry,type);
+            owner.Render();
         }
-        Hit(frame,"Inspect event",-58,0,1452,96,Inspect);
-        ButtonAt(frame,S.InfoBtn,"",Inspect,726,0,78,78);
     }
     void Details(Event e)
     {

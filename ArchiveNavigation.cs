@@ -1,22 +1,38 @@
 namespace BossArchive;
 
-// Input.mouseScrollDelta can report fractions of a notch or an entire burst.
-// Drop excess movement instead of continuing to turn pages after scrolling stops.
-internal sealed class WheelPaging
+using System;
+
+// Keep the position in rows so input is independent of screen resolution.
+internal sealed class ArchiveScroll
 {
-    float amount;
-    long lastInput,ready;
-    public void Reset(){amount=0;lastInput=ready=0;}
-    public int Read(float delta,long now)
+    public const int VisibleRows=5;
+    public const int PoolSize=VisibleRows+3;
+    public float Offset {get;private set;}
+    public int Limit {get;private set;}
+    public int First=>Math.Max(0,Math.Min((int)Offset-1,Limit+VisibleRows-PoolSize));
+    float target;
+
+    public void Reset(int count,float offset)
     {
-        if(delta==0 || now<ready || !float.IsFinite(delta))return 0;
-        if(now-lastInput>700 || delta*amount<0)amount=0;
-        lastInput=now;
-        amount+=delta;
-        if(System.Math.Abs(amount)<2f)return 0;
-        amount=0;
-        ready=now+320;
-        return delta<0?1:-1;
+        Limit=Math.Max(0,count-VisibleRows);
+        Offset=target=Math.Clamp(offset,0,Limit);
+    }
+    public void Wheel(float delta)
+    {
+        if(delta==0 || !float.IsFinite(delta))return;
+        float move=-Math.Clamp(delta,-3f,3f)*.85f;
+        if((target-Offset)*move<0)target=Offset;
+        // Bound the distance still to travel after a fast wheel gesture.
+        float pending=Math.Clamp(target+move-Offset,-VisibleRows,VisibleRows);
+        target=Math.Clamp(Offset+pending,0,Limit);
+    }
+    public void Page(int direction)=>target=Math.Clamp(target+direction*VisibleRows,0,Limit);
+    public bool Advance(float seconds)
+    {
+        if(Offset==target || seconds<=0 || !float.IsFinite(seconds))return false;
+        float next=target+(Offset-target)*MathF.Exp(-16f*seconds);
+        Offset=Math.Abs(next-target)<.001f || next==Offset?target:next;
+        return true;
     }
 }
 
@@ -24,7 +40,7 @@ internal sealed class WheelPaging
 // directly by Start Boss Challenge goes back to the challenge screen.
 internal enum ArchiveView { List, Event, Review }
 internal sealed record ArchiveLocation(string PreviewId,int Category,int Year,int Boss,
-    int Page,bool Elite,string SelectedId,bool SelectedElite,ArchiveView View)
+    float Offset,bool Elite,string SelectedId,bool SelectedElite,ArchiveView View)
 {
     public bool BackToList=>View==ArchiveView.Event;
 }

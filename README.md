@@ -18,18 +18,20 @@ Restart the game and open **Events → Boss Challenge → Boss Archive**. Look f
 ## Play an archived event
 
 1. Open **Bosses** for events with archived or reconstructed rules. Choose **Map only** to play the original boss and map with standard rules.
-2. Filter by year and boss. Turn the mouse wheel two notches to change pages. Rapid scrolling is limited to one page every 320 ms. The on-screen arrows and arrow keys respond immediately.
+2. Filter by year and boss. Scroll continuously with the mouse wheel or trackpad. The on-screen arrows and left/right keys move five rows at a time. The counter shows your position in the filtered list.
 3. Click an event row or its blue **i** button to open the event page. To see scoring methods and entry counts in the list, enable **Show scoring**.
 4. Choose **Normal** or **Elite** and review the five reward tiers. **Rules** shows the selected difficulty's restrictions and modifiers. The game's hero selector, Double Cash, and Fast Track controls stay in their usual positions when available.
 5. Choose **Start** or **Co-op**. Regular save slots and overwrite prompts apply. Canceling an overwrite prompt keeps the archive open.
 
-Use **Back** to return from **Rules**, hero selection, or **Co-op** to the event page. Press **Back** again to return to the same list page and filters. Starting a game or returning to the main menu clears this return point.
+Use **Back** to return from **Rules**, hero selection, or **Co-op** to the event page. Press **Back** again to restore your scroll position and filters. Starting a game or returning to the main menu clears this return point.
 
 If you close the archive with an event selected, **Start Boss Challenge** opens its event page directly. In that case **Back** returns to Boss Challenge. Choose **Clear selection** in the archive list to return to regular play. Loading a previously saved Boss Challenge does not restore your archive selection.
 
 ### Completed events
 
 A green check beside **Normal** or **Elite** marks a tier 5 victory in the event list. Finish both difficulties to see both checks. Each event has its own record, even when several events use the same map.
+
+Turn on **Hide completed** to filter both tabs. Click the button next to the checkbox to cycle through **Either** (at least one difficulty cleared), **Normal**, **Elite**, and **Both** (both cleared). To find events where you still need an Elite win, choose **Elite**. These settings persist between sessions. Turning off the filter shows the events again and keeps your progress.
 
 Starting with 1.1.6, wins are saved per profile on this PC in `UserData/BossArchiveClaims` as separate `.clear` files, even with **Rewards** off. A win leaves unclaimed rewards available for a later run. Older wins appear if the mod recorded a successful tier 5 reward for that difficulty.
 

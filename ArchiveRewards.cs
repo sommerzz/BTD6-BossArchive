@@ -38,7 +38,8 @@ internal static class ArchiveRewards
         var profile=Profile;
         return string.IsNullOrWhiteSpace(profile)?0:ClaimLedger.Status(DirectoryPath,ClaimLedger.Key(profile,e.id,elite,tier));
     }
-    public static bool Cleared(Event e,bool elite)=>ArchiveProgress.Cleared(DirectoryPath,Profile,e.id,elite);
+    public static System.Collections.Generic.Dictionary<string,(bool Normal,bool Elite)> Completions()=>
+        ArchiveProgress.Snapshot(DirectoryPath,Profile,ArchiveMod.Events);
     public static void Begin(Event e,BossType boss,bool elite,string gameEvent)
     {
         try{
