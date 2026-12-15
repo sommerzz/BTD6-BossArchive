@@ -351,7 +351,7 @@ public sealed class ArchiveMod : MelonMod
         d.disableMK=r.disableMK; d.disableSelling=r.disableSelling;
         d.disablePowers=r.disablePowers; d.disableInstas=r.disableInstas;
         d.disableDoubleCash=r.disableDoubleCash; d.noContinues=r.noContinues;
-        d.maxTowers=r.maxTowers; d.maxParagons=r.maxParagons;
+        d.maxTowers=r.GameMaxTowers; d.maxParagons=r.maxParagons;
         d.removeableCostMultiplier=r.removeableCostMultiplier;
         d.abilityCooldownReductionMultiplier=r.abilityCooldownReductionMultiplier;
         var b=r._bloonModifiers;

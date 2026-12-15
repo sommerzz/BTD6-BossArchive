@@ -48,7 +48,10 @@ internal sealed class Rules
     public string[] roundSets;
     public Mods _bloonModifiers;
     public Tower[] _towers;
-    public bool Valid()=>startingCash>=0 && lives>0 && endRound>=startRound && maxTowers>0 &&
+    // Both archive sources encode an unrestricted total as 9999. BTD6's
+    // DailyChallengeModel.SetDefaults uses -1 for the Max Monkeys field.
+    public int GameMaxTowers=>maxTowers==9999?-1:maxTowers;
+    public bool Valid()=>startingCash>=0 && lives>0 && endRound>=startRound && (maxTowers>0 || maxTowers==-1) &&
         _bloonModifiers?.healthMultipliers!=null && _towers?.Length>0 && _towers.Length<200 &&
         !string.IsNullOrEmpty(difficulty) && !string.IsNullOrEmpty(mode);
 }

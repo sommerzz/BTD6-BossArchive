@@ -72,7 +72,7 @@ The catalog has passed automated checks. Gameplay and private co-op still need i
 
 **Rewards is off by default.** Turn it on before starting a new run to earn rewards as you defeat each boss tier. The setting is saved locally. Rewards can change your signed-in profile, so use a separate test profile if you want to keep your main profile unchanged.
 
-In solo runs, the first four tiers show the earned items on the game's boss reward screen. Select **Play On** to continue. Tier 5 and private co-op use a brief banner so the victory screen and other players can continue. Replaying a previously rewarded tier shows **Already claimed**. Closing a notification never grants a second reward.
+In solo runs, tiers 1–4 use the game's boss reward screen, including its localized title, item layout and **Play On** button. If another menu is open, the mod waits briefly before falling back to a banner. Tier 5 and private co-op use a brief banner so the victory screen and other players can continue. Replaying a previously rewarded tier shows **Already claimed**. Closing a notification never grants a second reward.
 
 The archive lacks a complete weekly reward history. It uses a [standard boss event reward schedule](https://bloons.fandom.com/wiki/Boss_Bloon#BTD6_(Boss_Bloon_Event)). MM stands for Monkey Money. Each Insta-Monkey is drawn at random from the indicated tier.
 
@@ -101,6 +101,8 @@ Replays use the current game's balance, heroes, and boss mechanics. The **Bosses
 Dates and times use your local time zone. The list leaves scoring details to the Historical Ranked event page.
 
 ### Historical details
+
+- **Max Monkeys.** An archive value of 9999 uses the game's **Default** setting. Explicit limits on total monkeys, individual towers and Paragons still apply.
 
 - **Upgrade limits.** A zero in a wiki upgrade limit leaves that path unrestricted. For example, the Banana Farm limit of `0-2-0` on Resort on January 4, 2025 translates to path caps of `5-2-5`. Normal crosspath rules and tower count limits still apply.
 - **Special rounds.** Seven older events reference round sets in wiki links or tooltips. The mod looks for these sets in your game and tries `chimpsboss` if `chimpsbloonarius` is missing. If a set is unavailable, the game keeps standard Boss Challenge rounds and MelonLoader logs a warning.

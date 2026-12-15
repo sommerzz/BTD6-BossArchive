@@ -11,7 +11,6 @@ using Il2CppInterop.Runtime;
 using Il2CppTMPro;
 using MelonLoader;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 using S=BTD_Mod_Helper.Api.Enums.VanillaSprites;
 using UObject=UnityEngine.Object;
@@ -23,22 +22,18 @@ internal static class TierRewardView
 {
     sealed record Receipt(InGame Game,int Tier,LootSet Loot);
     static Receipt pending;
-    static long fallbackAt,hideAt;
+    static Il2CppSystem.Tuple<LootSet,int> menuData;
+    static long deadline,hideAt;
     static GameObject banner;
-    static Button playOn;
-    static Button.ButtonClickedEvent previousClick;
 
-    static void RestoreButton(){
-        if(playOn && previousClick!=null)playOn.onClick=previousClick;
-        playOn=null;
-        previousClick=null;
+    static void ClearPending(){
+        pending=null;
+        menuData=null;
+        deadline=0;
     }
-
     public static void Reset()
     {
-        pending=null;
-        fallbackAt=0;
-        RestoreButton();
+        ClearPending();
         ClearBanner();
     }
     static void ClearBanner(){
@@ -49,68 +44,63 @@ internal static class TierRewardView
     public static void Show(InGame game,int tier,LootSet loot)
     {
         var receipt=new Receipt(game,tier,loot);
-        try{
-            var manager=MenuManager.instance;
-            if(TierNotices.UsePlayOn(tier,game.IsCoop,loot!=null) && manager &&
-               !manager.IsTransitioning && !manager.IsClosingOrOpeningMenu &&
-               !(PopupScreen.instance && PopupScreen.instance.IsPopupActiveOrLoading())){
-                pending=receipt;
-                fallbackAt=Environment.TickCount64+2500;
-                manager.OpenMenu(SceneNames.BossTierRewardUI,loot,false,true);
-                return;
-            }
-        }catch(Exception ex){
-            MelonLogger.Warning("[Boss Archive] Reward menu unavailable: "+ex.Message);
-            pending=null;
-            fallbackAt=0;
+        if(!TierNotices.UsePlayOn(tier,game.IsCoop,loot!=null)){
+            Banner(receipt);
+            return;
         }
-        Banner(receipt);
+        pending=receipt;
+        deadline=Environment.TickCount64+3000;
+        Tick();
     }
     public static void Tick(){
-        if(hideAt!=0 && Environment.TickCount64>=hideAt)ClearBanner();
-        if(fallbackAt==0 || Environment.TickCount64<fallbackAt)return;
-        fallbackAt=0;
-        // Keep the identity for a slow menu load, so it can never fall through
-        // to the live event's Open handler with archive data.
-        if(pending!=null && pending.Game)Banner(pending);
+        long now=Environment.TickCount64;
+        if(hideAt!=0 && now>=hideAt)ClearBanner();
+        var receipt=pending;
+        if(receipt==null)return;
+        if(!receipt.Game){ClearPending();return;}
+        try{
+            if(now<deadline){
+                if(menuData!=null)return;
+                var manager=MenuManager.instance;
+                if(!manager || manager.IsTransitioning || manager.IsClosingOrOpeningMenu ||
+                   (PopupScreen.instance && PopupScreen.instance.IsPopupActiveOrLoading()))return;
+
+                // BossTierRewardScreen.Open deconstructs this tuple, binds the actual
+                // loot and formats TierBossDefeated. OnEnable wires Play On.
+                ClearBanner();
+                menuData=new Il2CppSystem.Tuple<LootSet,int>(receipt.Loot,receipt.Tier);
+                deadline=now+5000;
+                manager.OpenMenu(SceneNames.BossTierRewardUI,menuData,false,true);
+                return;
+            }
+            MelonLogger.Warning("[Boss Archive] Timed out waiting for tier rewards. Showing a banner.");
+        }catch(Exception ex){
+            MelonLogger.Warning("[Boss Archive] Reward menu unavailable: "+ex.Message);
+        }
+        ClearPending();
+        Banner(receipt);
     }
 
+    // Observe our own screen only. The game owns its title, layout, reward
+    // icons, input handling and close action. It never receives a second grant.
     [HarmonyPatch(typeof(BossTierRewardScreen),nameof(BossTierRewardScreen.Open))]
     static class OpenTier
     {
-        static bool Prefix(BossTierRewardScreen __instance,Il2CppSystem.Object __0)
+        static void Postfix(BossTierRewardScreen __instance,Il2CppSystem.Object __0)
         {
-            RestoreButton();
             var receipt=pending;
-            if(receipt==null || __0==null || receipt.Loot.Pointer!=__0.Pointer)return true;
-            pending=null;
-            fallbackAt=0;
+            if(receipt==null || menuData==null || __0==null || __0.Pointer!=menuData.Pointer)return;
+            ClearPending();
             try{
-                ClearBanner();
-                __instance.titleTxt.text=$"Tier {receipt.Tier} defeated!";
-                __instance.lootPanel.Bind(receipt.Loot);
-                // Open normally wires the button. For this receipt, dismiss
-                // the presentation without invoking a second reward path.
-                playOn=__instance.playOnBtn;
-                previousClick=playOn.onClick;
-                playOn.onClick=new Button.ButtonClickedEvent();
-                Action close=()=>{
-                    var manager=MenuManager.instance;
-                    if(!manager || manager.GetCurrentMenu()?.Pointer!=__instance.Pointer)return;
-                    RestoreButton();
-                    manager.CloseCurrentMenu();
-                };
-                playOn.onClick.AddListener((UnityAction)close);
-                playOn.gameObject.SetActive(true);
-                playOn.interactable=true;
-                MelonLogger.Msg($"[Boss Archive] Showing tier {receipt.Tier} rewards.");
+                var bound=__instance.lootPanel?.lootSet;
+                bool title=!string.IsNullOrWhiteSpace(__instance.titleTxt?.text);
+                bool button=__instance.playOnBtn && __instance.playOnBtn.gameObject.activeSelf;
+                if(bound==null || bound.Pointer!=receipt.Loot.Pointer || !title || !button)
+                    MelonLogger.Warning($"[Boss Archive] Check tier {receipt.Tier} panel: title={title}, Play On={button}, items={bound?.Count??0}.");
+                else MelonLogger.Msg($"[Boss Archive] Native tier {receipt.Tier} reward screen bound {bound.Count} items with title and Play On.");
             }catch(Exception ex){
-                RestoreButton();
-                MelonLogger.Warning("[Boss Archive] Reward panel unavailable: "+ex.Message);
-                Banner(receipt);
-                MenuManager.instance.ForceCloseMenu(SceneNames.BossTierRewardUI,false);
+                MelonLogger.Warning("[Boss Archive] Could not verify tier reward screen: "+ex.Message);
             }
-            return false;
         }
     }
 

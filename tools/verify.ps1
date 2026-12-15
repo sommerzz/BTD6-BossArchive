@@ -286,6 +286,8 @@ try{
 }
 if($events.Count -lt 286){throw 'Missing embedded catalog'}
 $ids=@{}
+$defaults=0
+$limited=0
 $previous=[long]::MaxValue
 foreach($e in $events){
     if($ids.ContainsKey($e.id) -or $e.start -gt $previous -or !$e.boss -or !$e.map -or !$e.Dates -or !$e.Title){throw "Invalid row $($e.id)"}
@@ -297,6 +299,13 @@ foreach($e in $events){
     }
     foreach($r in $e.normal,$e.elite){
         if(!$r.GetType().GetMethod("Valid").Invoke($r,$null) -or !$r._towers.Count -or $r._bloonModifiers.bossSpeedMultiplier -le 0){throw "Bad rules $($e.id)"}
+        if($r.maxTowers -in 9999,-1){
+            if($r.GameMaxTowers -ne -1){throw "Unexpected default on $($e.id)"}
+            $defaults++
+        }else{
+            if($r.GameMaxTowers -ne $r.maxTowers){throw "Changed Max Monkeys limit on $($e.id)"}
+            $limited++
+        }
         $maxBlocked=if($e.source -eq 'Wiki'){4}else{5}
         foreach($t in $r._towers){
             if(!$t.tower -or $t.max -lt -1){throw "Invalid tower $($e.id)"}
@@ -307,6 +316,7 @@ foreach($e in $events){
     }
     if($e.source -eq 'Open Data' -and ($null -eq $e.count -or $e.map -ne $e.elite.map -or $e.map -ne $e.normal.map -or $e.GetType().GetMethod("Score").Invoke($e,(,$true)) -eq 'Unknown' -or $e.GetType().GetMethod("Score").Invoke($e,(,$false)) -eq 'Unknown')){throw "Missing metadata $($e.id)"}
 }
+"Max Monkeys verified for $defaults defaults and $limited explicit limits"
 function Assert-ArchiveTower($Id,$Name,$Caps,$Max=-1){
     $eventRow=$events | Where-Object id -eq $Id
     foreach($rules in $eventRow.normal,$eventRow.elite){
