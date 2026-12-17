@@ -25,7 +25,15 @@ Restart the game and open **Events → Boss Challenge → Archive**. Look for th
 
 Use **Back** to return from **Rules**, hero selection, or **Co-op** to the event page. Press **Back** again to restore your scroll position and filters. Starting a game or returning to the main menu clears this return point.
 
-If you close the archive with an event selected, **Start Boss Challenge** opens its event page directly. In that case **Back** returns to Boss Challenge. Choose **Clear selection** in the archive list to return to regular play. Loading a previously saved Boss Challenge does not restore your archive selection.
+If you close the archive with an event selected, **Start Boss Challenge** opens its event page directly. In that case **Back** returns to Boss Challenge. Choose **Clear selection** in the archive list to return to regular play.
+
+### Resume a saved boss
+
+For archive runs saved with version 1.3.2 or later, use **Saved Game** in Boss Challenge. The mod looks up the saved event ID in the catalog and reapplies its Normal or Elite rules before the game loads the round. Historical Ranked keeps its original scoring mode even if you change the browser filter. Turning on Rewards later cannot enable rewards for a run saved with them off.
+
+Boss Archive adds a small `sommerzz.BossArchive.run.v1` entry to the boss save's metadata. This works independently of the experimental profile copy. BTD6 still manages the save slot, round, money and towers. A missing catalog entry or unreadable archive marker stops the load so you can refresh the archive without overwriting your save.
+
+**Older saves** have no event ID. If you know which event you started, open **Archive**, switch off **Ranked**, choose the original event and select **Restore rules → Load with rules**. This option also appears for ordinary unmarked Boss Challenge saves on the same boss and map. Confirm only when you know the event matches. The game uses the saved difficulty. Your next in-game save records the event ID. This recovery uses standard archive play and cannot undo rounds already played with different rules. Use the regular **Saved Game** button to load an unmarked challenge unchanged.
 
 ### Historical Ranked
 
@@ -150,13 +158,14 @@ From the repository root, run these commands in PowerShell 7 on Windows with the
 .\tools\verify.ps1
 .\tools\verify-profile.ps1
 .\tools\verify-reward-view.ps1
+.\tools\verify-resume.ps1
 ```
 
 The build writes `bin/BossArchive.dll`. The default paths assume the Steam installation, Roslyn from Visual Studio 2022 Build Tools, and .NET 6.0.36. Use `-Game`, `-Compiler`, and `-Runtime` to override the game directory, compiler executable, and runtime directory.
 
 The offline checks read the embedded catalog and verify sorting, categories, tower caps, special rounds, and differences between Normal and Elite. The tests also check menu return behavior, reward tiers, and claim tracking. Pass `-Binary` with an absolute DLL path to check an installed copy.
 
-The offline suite simulates merging progress between two PCs. The separate profile test runs the save adapter against in-memory game objects to check map isolation, missing slots, rollback and recovery after replacing a save. The reward view test simulates solo and co-op menus, delayed popups, retries and the victory screen. These tests do not contact the BTD6 cloud service.
+The offline suite simulates merging progress between two PCs. The separate profile test runs the save adapter against in-memory game objects to check map isolation, missing slots, rollback and recovery after replacing a save. The reward view test simulates solo and co-op menus, delayed popups, retries and the victory screen. The resume test uses the bundled catalog and simulated save slots to check both difficulties, ranked settings and manual recovery. Run the standalone tests in separate PowerShell sessions to isolate their game doubles. These tests do not contact the BTD6 cloud service.
 
 Run `.\tools\verify.ps1 -Online` to recover a missing event and exercise download, persistence and reload of its Normal and Elite solo boards in a temporary directory. The upstream data service can change.
 

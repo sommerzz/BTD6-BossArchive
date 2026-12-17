@@ -4,7 +4,7 @@ namespace BossArchive;
 public static class ModHelperData
 {
     public const string Name = "Boss Archive";
-    public const string Version = "1.3.1";
+    public const string Version = "1.3.2";
     public const string WorksOnVersion = "58.2";
     public const string Author = "sommerzz";
     public const string RepoOwner = "sommerzz";

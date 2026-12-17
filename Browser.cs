@@ -187,7 +187,7 @@ internal sealed class Browser
         t.GetComponent<Image>().color=color;
         return t;
     }
-    static void Hit(Transform host,string name,float x,float y,float w,float h,Action onClick)
+    static Image Hit(Transform host,string name,float x,float y,float w,float h,Action onClick)
     {
         var obj=Rect(name,host,x,y,w,h).gameObject;
         var mask=obj.AddComponent<Image>();
@@ -195,6 +195,7 @@ internal sealed class Browser
         var action=obj.AddComponent<Button>();
         action.targetGraphic=mask;
         action.onClick.AddListener((UnityAction)onClick);
+        return mask;
     }
     void Check(Transform parent,string title,MelonLoader.MelonPreferences_Entry<bool> setting,int x,int y,int w)
     {
@@ -583,10 +584,42 @@ internal sealed class Browser
         Label(box,notice??(enabled?"Once per tier, event and difficulty":"Enable Rewards to earn the items shown"),
             0,-243,1130,35,24,notice!=null?Coral:enabled?Mint:Pale);
         bool canRank=RankStore.Available(e);
-        ButtonAt(box,S.GreenBtnLong,"Co-op",()=>Play(e,type,true),canRank?-384:-196,-305,355,84);
-        if(canRank)ButtonAt(box,S.BlueBtnLong,"Ranked",()=>SetRanked(true),0,-305,350,84);
-        ButtonAt(box,S.GreenBtnLong,"Start",()=>Play(e,type,false),canRank?384:196,-305,355,84);
+        bool recover=ArchiveResume.CanRecover(screen,e,type);
+        int count=2+(canRank?1:0)+(recover?1:0);
+        int spacing=count==4?291:384;
+        int x=-(count-1)*spacing/2;
+        void ActionButton(string sprite,string title,Action click){
+            ButtonAt(box,sprite,title,click,x,-305,spacing-25,84);
+            x+=spacing;
+        }
+        ActionButton(S.GreenBtnLong,"Co-op",()=>Play(e,type,true));
+        if(canRank)ActionButton(S.BlueBtnLong,"Ranked",()=>SetRanked(true));
+        if(recover)ActionButton(S.BlueBtnLong,"Restore rules",()=>ConfirmRecovery(e,type));
+        ActionButton(S.GreenBtnLong,"Start",()=>Play(e,type,false));
         Label(box,"Private co-op · Choose the same event and difficulty on each PC",0,-366,1116,32,22,Pale);
+    }
+
+    void ConfirmRecovery(Event e,BossType type)
+    {
+        if(dropdown || !Visible || !ArchiveResume.CanRecover(screen,e,type))return;
+        var save=screen.selectedChallengeSave;
+        dropdown=Rect("Restore archive rules",panel,0,0,1280,804);
+        var dim=Hit(dropdown,"Dismiss recovery",0,0,6000,3200,CloseMenu);
+        dim.color=new Color32(0,15,41,195);
+        var box=Art(dropdown,S.MainBGPanelBlue,0,0,1040,494,true);
+        Label(box,"Restore rules?",0,174,931,64,44,Gold);
+        Label(box,e.Title+" · "+e.MapName+" · Round "+save.round,0,105,946,58,34,Color.white);
+        Label(box,"This save has no archive ID. Only continue if you started this event.",0,37,953,48,26,Pale);
+        Label(box,"Uses the saved difficulty. Future saves will keep these rules.",0,-13,941,48,26,Pale);
+        Label(box,"Standard archive play · No ranked prize",0,-66,930,46,26,Gold);
+        ButtonAt(box,S.BlueBtnLong,"Cancel",CloseMenu,-200,-153,338,87);
+        ButtonAt(box,S.GreenBtnLong,"Load with rules",()=>{
+            CloseMenu();
+            if(screen.selectedChallengeSave?.Pointer!=save.Pointer || !ArchiveResume.CanRecover(screen,e,type)){
+                notice="Save changed. Reopen the event.";Render();return;
+            }
+            ArchiveResume.Recover(screen,e);
+        },190,-153,379,87);
     }
 
     void Tier(Transform host,Event e,int tier,BossType type,bool collection)

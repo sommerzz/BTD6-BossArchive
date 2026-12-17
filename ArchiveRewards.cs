@@ -5,6 +5,7 @@ using MelonLoader;
 using Il2CppAssets.Scripts.Data;
 using Il2CppAssets.Scripts.Data.Boss;
 using Il2CppAssets.Scripts.Models;
+using Il2CppAssets.Scripts.Models.Profile;
 using Il2CppAssets.Scripts.Models.Store;
 using Il2CppAssets.Scripts.Models.Store.Loot;
 using Il2CppAssets.Scripts.Models.TowerSets;
@@ -26,8 +27,12 @@ internal static class ArchiveRewards
             catch(Exception){return false;}
         }
     }
-    sealed record Attempt(string User,Event Event,BossType Boss,bool Elite,string GameEvent,bool Rewards,bool Collection,RankBoard Board)
+    sealed record Attempt(string User,ArchiveRun Run,BossType Boss,string GameEvent,RankBoard Board)
     {
+        public Event Event=>Run.Entry;
+        public bool Elite=>Run.Elite;
+        public bool Rewards=>Run.Rewards;
+        public bool Collection=>Run.Collection;
         public bool Scored;
         public readonly TierNotices Notices=new();
     }
@@ -49,7 +54,7 @@ internal static class ArchiveRewards
         OfficialWins.Include(wins,user,ArchiveMod.Events);
         return wins;
     }
-    public static void Begin(Event e,BossType boss,bool elite,string gameEvent,RankBoard board)
+    public static void Begin(ArchiveRun run,BossType boss,string gameEvent,RankBoard board)
     {
         try{
             var user=Profile;
@@ -57,8 +62,7 @@ internal static class ArchiveRewards
                 MelonLogger.Warning("[Boss Archive] No player ID. Progress and rewards disabled for this game.");
                 return;
             }
-            var rewards=ArchiveMod.Rewards.Value;
-            current=new(user,e,boss,elite,gameEvent,rewards,rewards && CollectionActive,board);
+            current=new(user,run,boss,gameEvent,board);
         }catch(Exception ex){MelonLogger.Warning("[Boss Archive] Progress and rewards unavailable: "+ex.Message);}
     }
     static LootSet Build(RewardPlan plan,BossType boss,bool elite)
@@ -131,6 +135,21 @@ internal static class ArchiveRewards
         }catch(Exception ex){
             MelonLogger.Warning("[Boss Archive] Placement prize error: "+ex.Message);
             return reserved?Interrupted:"Placement prize unavailable";
+        }
+    }
+
+    [HarmonyPatch(typeof(InGame),nameof(InGame.CreateCurrentMapSave))]
+    static class SaveRun
+    {
+        static void Postfix(InGame __instance,MapSaveDataModel __result)
+        {
+            var run=current;
+            if(run==null || __result==null)return;
+            try{
+                if(Matches(__instance,run))ArchiveResume.Stamp(__result,run.Run);
+            }catch(Exception ex){
+                MelonLogger.Warning("[Boss Archive] Could not save archive rules: "+ex.Message);
+            }
         }
     }
 

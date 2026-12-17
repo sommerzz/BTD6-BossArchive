@@ -220,6 +220,25 @@ public sealed class ArchiveMod : MelonMod
     {
         static void Prefix(){EndNavigation();ResetSelection();}
     }
+    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.LoadClicked))]
+    static class LoadSave
+    {
+        static bool Prefix(BossEventScreen __instance)
+        {
+            EndNavigation();
+            ResetSelection();
+            try{
+                if(ArchiveResume.BeginLoad(__instance))return true;
+            }catch(Exception ex){
+                MelonLogger.Warning("[Boss Archive] Cannot read archive save: "+ex.Message);
+            }
+            MelonLogger.Warning("[Boss Archive] Could not match the saved event. Load cancelled.");
+            if(PopupScreen.instance)PopupScreen.instance.ShowOkPopup(
+                "Boss Archive could not match this save to its event. Refresh the archive and try again. Your save is unchanged.",null);
+            return false;
+        }
+        static void Finalizer()=>ArchiveResume.EndLoad();
+    }
     [HarmonyPatch(typeof(InGame),nameof(InGame.Awake))]
     static class Started
     {
@@ -240,11 +259,6 @@ public sealed class ArchiveMod : MelonMod
     static class Leave
     {
         static void Prefix(){SuspendArchive(); ResetSelection(); Ui?.Dispose(); Ui=null;}
-    }
-    [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.LoadClicked))]
-    static class LoadSave
-    {
-        static void Prefix(){EndNavigation();ResetSelection();}
     }
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.Close))]
     static class Close
@@ -309,30 +323,30 @@ public sealed class ArchiveMod : MelonMod
     [HarmonyPatch(typeof(InGameData),nameof(InGameData.SetupBossChallenge))]
     static class Setup
     {
-        static void Prefix(BossType __1,bool __2,ref bool __3,DailyChallengeModel __4,ref LeaderboardScoringType __5,out Event __state)
+        static void Prefix(BossType __1,ref bool __2,ref bool __3,DailyChallengeModel __4,ref LeaderboardScoringType __5,out ArchiveRun __state)
         {
             ArchiveRewards.Reset();
             __state=null;
-            if(__4==null || !Matches(__1,__4.map) || (Ui==null && !coop))return;
-            var e=Selected;
-            var rules=__2?e.elite:e.normal;
-            if(rules!=null)Apply(__4,rules);
-            var board=Ranked.Value && !coop?RankStore.Get(e,__2):null;
-            __3=board!=null && rules!=null;
+            if(__4==null)return;
+            var run=ArchiveResume.Resolve(Ui!=null || coop?Selected:null,__1,__4.map,__2,Ranked.Value && !coop,Rewards.Value);
+            if(run==null)return;
+            __2=run.Elite;
+            if(run.Rules!=null)Apply(__4,run.Rules);
+            __3=run.RankedMode!=null;
             if(__3){
-                __5=Enum.Parse<LeaderboardScoringType>(board.Mode);
+                __5=Enum.Parse<LeaderboardScoringType>(run.RankedMode);
                 RankedRules(__4);
             }
-            __state=e;
-            MelonLogger.Msg($"[Boss Archive] {e.id} {__4.map} elite={__2} source={e.source} cash={__4.startRules.cash}");
+            __state=run;
+            MelonLogger.Msg($"[Boss Archive] {ArchiveResume.Action} {run.Entry.id} {__4.map} elite={__2} source={run.Entry.source} ranked={__3} cash={__4.startRules.cash}");
         }
-        static void Postfix(InGameData __instance,Event __state)
+        static void Postfix(InGameData __instance,ArchiveRun __state)
         {
             if(__state!=null && !coop)EndNavigation();
             var b=__instance.bossData;
-            if(__state!=null && b!=null && __state.map==__instance.selectedMap)
-                ArchiveRewards.Begin(__state,b.bossBloon,b.bossEliteMode,__instance.gameEventId,
-                    !coop && b.bossRankedMode && Ranked.Value?RankStore.Get(__state,b.bossEliteMode):null);
+            if(__state!=null && b!=null && __state.Entry.map==__instance.selectedMap && __state.Elite==b.bossEliteMode)
+                ArchiveRewards.Begin(__state,b.bossBloon,__instance.gameEventId,
+                    !coop && b.bossRankedMode && __state.RankedMode!=null?RankStore.Get(__state.Entry,b.bossEliteMode):null);
         }
     }
 
