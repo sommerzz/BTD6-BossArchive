@@ -72,7 +72,7 @@ An unreadable copy or a copy from a different player is left untouched. To use l
 
 ### Private co-op
 
-Everyone needs the same mod version. Before hosting or joining a private room through **Co-op**, each player must select the same archived event and difficulty. The lobby does not sync these selections. Keep the map and boss unchanged in the lobby.
+Everyone needs the same mod version. On each computer, open the same event and difficulty from **Archive** and use that event page's **Co-op** button to host or enter the private room code. Both **Event rules** and **Recreated** events use the selected rules in the lobby. Keep the map and boss unchanged.
 
 The catalog has passed automated checks. Gameplay and private co-op still need in-game testing.
 

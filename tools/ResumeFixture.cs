@@ -120,6 +120,43 @@ namespace BossArchive {
             save.metaData[ArchiveRun.Key]="invalid";
             Require(!ArchiveResume.BeginLoad(screen),"Invalid marker");
             Console.WriteLine($"Verified {tested} resume cases, unmarked saves, slot isolation and manual recovery");
+            VerifyPrivateLobby(events);
+        }
+
+        static void VerifyPrivateLobby(Event[] events)
+        {
+            var selection=new ArchiveCoopSelection();
+            var screen=new IntPtr(1);
+            foreach(var entry in events.Where(e=>e.source=="Wiki" || e.source=="Open Data")){
+                var boss=Enum.Parse<BossType>(entry.boss,true);
+                foreach(bool elite in new[]{false,true}){
+                    selection.Select(entry);
+                    selection.Join(boss.ToString(),entry.map,false);
+                    // The host gets challenge details up front while the guest can get them after Open.
+                    selection.Enter(screen,true,elite?null:boss.ToString(),elite?null:entry.map);
+                    Require(selection.Selected==null,"Browser selection escaped into lobby");
+                    Require(selection.ForSetup(screen,false)==null &&
+                        selection.ForSetup(new IntPtr(2),true)==null,"Rules leaked into another lobby");
+                    Require(ArchiveResume.Resolve(selection.ForSetup(screen,true),boss,"temporary-map",elite,false,true)==null,
+                        "Rules applied during incomplete lobby setup");
+                    for(int i=0;i<2;i++){
+                        var run=ArchiveResume.Resolve(selection.ForSetup(screen,true),boss,entry.map,elite,false,true);
+                        Require(run?.Entry==entry && run.Rules==(elite?entry.elite:entry.normal) && run.RankedMode==null,
+                            "Lost archive rules on lobby rebuild");
+                    }
+                    selection.Reset();
+                    Require(selection.ForSetup(screen,true)==null,"Closed lobby kept rules");
+                }
+                selection.Select(entry);
+                selection.Join(boss.ToString(),entry.map,true);
+                selection.Enter(screen,true,boss.ToString(),entry.map);
+                Require(selection.ForSetup(screen,true)==null,"Quick match used private event rules");
+                selection.Select(entry);
+                selection.Join(boss.ToString(),entry.map,false);
+                selection.Enter(screen,true,boss.ToString(),"unrelated-map");
+                Require(selection.ForSetup(screen,true)==null,"Attached to an unrelated lobby");
+            }
+            Console.WriteLine("Verified private co-op rule selection for recreated and Open Data events");
         }
     }
 }
