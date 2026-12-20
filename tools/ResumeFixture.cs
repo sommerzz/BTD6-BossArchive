@@ -131,9 +131,12 @@ namespace BossArchive {
                 var boss=Enum.Parse<BossType>(entry.boss,true);
                 foreach(bool elite in new[]{false,true}){
                     selection.Select(entry);
-                    selection.Join(boss.ToString(),entry.map,false);
-                    // The host gets challenge details up front while the guest can get them after Open.
-                    selection.Enter(screen,true,elite?null:boss.ToString(),elite?null:entry.map);
+                    // The guest can get the challenge details after Open.
+                    Require(selection.BindLobby(screen,true,null,null)==null && selection.Selected==entry,
+                        "Incomplete lobby consumed the archive selection");
+                    string map=elite?entry.map.ToUpperInvariant():entry.map;
+                    Require(selection.BindLobby(screen,true,boss.ToString(),map)==entry,
+                        "Private lobby lost the selected event");
                     Require(selection.Selected==null,"Browser selection escaped into lobby");
                     Require(selection.ForSetup(screen,false)==null &&
                         selection.ForSetup(new IntPtr(2),true)==null,"Rules leaked into another lobby");
@@ -148,14 +151,18 @@ namespace BossArchive {
                     Require(selection.ForSetup(screen,true)==null,"Closed lobby kept rules");
                 }
                 selection.Select(entry);
-                selection.Join(boss.ToString(),entry.map,true);
-                selection.Enter(screen,true,boss.ToString(),entry.map);
+                selection.BindLobby(screen,false,boss.ToString(),entry.map);
                 Require(selection.ForSetup(screen,true)==null,"Quick match used private event rules");
                 selection.Select(entry);
-                selection.Join(boss.ToString(),entry.map,false);
-                selection.Enter(screen,true,boss.ToString(),"unrelated-map");
+                selection.BindLobby(screen,true,boss.ToString(),"unrelated-map");
                 Require(selection.ForSetup(screen,true)==null,"Attached to an unrelated lobby");
             }
+            var lych=events.Single(e=>e.boss.Equals("lych",StringComparison.OrdinalIgnoreCase) && e.n==53);
+            selection.Select(lych);
+            var lychLobby=selection.BindLobby(screen,true,"Lych","#ouch");
+            var lychRun=ArchiveResume.Resolve(lychLobby,BossType.Lych,"#ouch",false,false,false);
+            Require(lychRun?.Rules.startingCash==3000 && lychRun.Rules.lives==200 && lychRun.Rules.maxParagons==4,
+                "Mounted the wrong Lych #53 rules");
             Console.WriteLine("Verified private co-op rule selection for recreated and Open Data events");
         }
     }

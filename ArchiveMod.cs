@@ -32,7 +32,6 @@ public sealed class ArchiveMod : MelonMod
     internal static string Status="Offline catalog";
     static bool couchCoop;
     static readonly ArchiveCoopSelection CoopSelection=new();
-    static Event lobbyEntry;
     static bool settingUpLobby;
     static long nextRefresh;
     static readonly ArchiveNavigation Navigation=new();
@@ -273,8 +272,15 @@ public sealed class ArchiveMod : MelonMod
     static class Multiplayer
     {
         static void Prefix(BossEventScreen __instance){
-            CoopSelection.Select(Matches(__instance.challengeBossType,__instance.selectedMapID)?Selected:null);
+            var entry=ArchiveCoopSelection.Matches(Selected,__instance.challengeBossType.ToString(),__instance.selectedMapID)?Selected:null;
+            PrepareCoop(entry);
         }
+    }
+    internal static void PrepareCoop(Event entry)
+    {
+        if(entry!=null && ReferenceEquals(CoopSelection.Selected,entry))return;
+        CoopSelection.Select(entry);
+        if(entry!=null)MelonLogger.Msg($"[Boss Archive] Selected for private co-op: {entry.id} {entry.map}.");
     }
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.CouchCoopClicked))]
     static class Couch
@@ -307,39 +313,56 @@ public sealed class ArchiveMod : MelonMod
     {
         static bool Prefix(BossEventCoopScreen __instance)=>CoopSelection.Selected==null || __instance.bossChallengeData==null;
     }
-    [HarmonyPatch(typeof(BossEventCoopScreen),nameof(BossEventCoopScreen.CreateJoinLobbyAsync))]
-    static class JoinLobby
+    static Event BindPrivateLobby(CoopLobbyScreen screen,CoopLobbyData data)
     {
-        static void Prefix(BossEventCoopScreen __instance,bool __0)
-        {
-            var settings=__instance.bossChallengeData;
-            CoopSelection.Join(settings?.boss.ToString(),settings?.map,__0);
-        }
+        bool privateChallenge=data!=null && !data.quickMatch && data.coopGameType==CoopGameType.BossChallenge;
+        var settings=data?.bossChallengeMenuData;
+        var pending=CoopSelection.Selected;
+        var entry=CoopSelection.BindLobby(screen.Pointer,privateChallenge,settings?.boss.ToString(),settings?.map);
+        if(entry!=null && pending!=null)MelonLogger.Msg($"[Boss Archive] Private lobby selected {entry.id}.");
+        return entry;
     }
     [HarmonyPatch(typeof(CoopLobbyScreen),nameof(CoopLobbyScreen.Open))]
     static class OpenLobby
     {
         static void Prefix(CoopLobbyScreen __instance,Il2CppSystem.Object __0)
         {
-            var data=__0?.TryCast<CoopLobbyData>();
-            var settings=data?.bossChallengeMenuData;
-            CoopSelection.Enter(__instance.Pointer,data!=null && !data.quickMatch &&
-                data.coopGameType==CoopGameType.BossChallenge,settings?.boss.ToString(),settings?.map);
+            BindPrivateLobby(__instance,__0?.TryCast<CoopLobbyData>());
         }
     }
     [HarmonyPatch(typeof(CoopLobbyScreen),nameof(CoopLobbyScreen.SetupBossChallenge))]
     static class Lobby
     {
-        static void Prefix(CoopLobbyScreen __instance,out (bool Active,Event Entry) __state)
+        static void Prefix(out bool __state)
         {
-            __state=(settingUpLobby,lobbyEntry);
+            __state=settingUpLobby;
             settingUpLobby=true;
-            lobbyEntry=CoopSelection.ForSetup(__instance.Pointer,!__instance.isPublic);
         }
-        static void Finalizer((bool Active,Event Entry) __state)
+        static void Postfix(CoopLobbyScreen __instance)
         {
-            (settingUpLobby,lobbyEntry)=__state;
+            if(__instance.isPublic)return;
+            var entry=BindPrivateLobby(__instance,__instance.coopLobbyData);
+            var data=InGameData.Editable;
+            var boss=data?.bossData;
+            if(entry==null || data?.gameType!=GameType.BossChallenge || boss==null || data.dcModel==null)return;
+            if(!ArchiveCoopSelection.Matches(entry,boss.bossBloon.ToString(),data.selectedMap)){
+                MelonLogger.Msg($"[Boss Archive] Waiting for {entry.boss} on {entry.map}. Lobby has {boss.bossBloon} on {data.selectedMap}.");
+                return;
+            }
+            bool elite=boss.bossEliteMode;
+            var run=ArchiveResume.Resolve(entry,boss.bossBloon,entry.map,elite,false,Rewards.Value);
+            if(run==null)return;
+            if(run.Rules!=null){
+                Apply(data.dcModel,run.Rules,true);
+                data.selectedDifficulty=data.dcModel.difficulty;
+                data.selectedMode=data.dcModel.mode;
+            }
+            boss.bossRankedMode=false;
+            ArchiveRewards.Begin(run,boss.bossBloon,data.gameEventId,null);
+            var start=data.dcModel.startRules;
+            MelonLogger.Msg($"[Boss Archive] Applied private co-op rules for {entry.id}: map={data.selectedMap} elite={elite} cash={start.cash} lives={start.lives} paragons={data.dcModel.maxParagons}.");
         }
+        static void Finalizer(bool __state)=>settingUpLobby=__state;
     }
     [HarmonyPatch(typeof(CoopLobbyScreen),nameof(CoopLobbyScreen.SetBossRankedMode))]
     static class LobbyRuleFlags
@@ -380,12 +403,13 @@ public sealed class ArchiveMod : MelonMod
             ArchiveRewards.Reset();
             __state=default;
             if(__4==null)return;
-            bool isCoop=settingUpLobby || couchCoop;
-            Event entry=settingUpLobby?lobbyEntry:Ui!=null || couchCoop?Selected:null;
+            if(settingUpLobby)return;
+            bool isCoop=couchCoop;
+            Event entry=Ui!=null || couchCoop?Selected:null;
             var run=ArchiveResume.Resolve(entry,__1,__4.map,__2,Ranked.Value && !isCoop,Rewards.Value);
             if(run==null)return;
             __2=run.Elite;
-            if(run.Rules!=null)Apply(__4,run.Rules,settingUpLobby);
+            if(run.Rules!=null)Apply(__4,run.Rules);
             __3=run.RankedMode!=null;
             if(__3){
                 __5=Enum.Parse<LeaderboardScoringType>(run.RankedMode);

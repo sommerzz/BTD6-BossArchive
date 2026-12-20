@@ -708,7 +708,10 @@ internal sealed class Browser
         try{
             // Keep this view underneath connection dialogs and overwrite prompts.
             // Only a real menu transition or a started match should dismiss it.
-            if(coop)screen.CoopChallengeClicked();
+            if(coop){
+                ArchiveMod.PrepareCoop(e);
+                screen.CoopChallengeClicked();
+            }
             else screen.StartChallengeClicked();
         }finally{launching=false;}
     }
