@@ -74,7 +74,7 @@ An unreadable copy or a copy from a different player is left untouched. To use l
 
 Everyone needs the same mod version. On each computer, open the same event and difficulty from **Archive** and use that event page's **Co-op** button to host or enter the private room code. Keep the map and boss unchanged. Each player loads the event locally. Check **Rules** in the lobby before starting. The mod reapplies the selected rules when the game loads in case the lobby rebuilt the challenge.
 
-The catalog has passed automated checks. Gameplay and private co-op still need in-game testing.
+If your archive boss matches the live event, BTD6 may substitute Bloonarius or Lych while creating a co-op challenge. Boss Archive restores the original boss before the game generates its rounds. This correction runs only for a matching private archive challenge. Automated tests simulate the substitution. Live cross-platform play still needs testing.
 
 ## Optional rewards
 

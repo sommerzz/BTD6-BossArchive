@@ -29,6 +29,7 @@ namespace Il2CppAssets.Scripts.Data {
     }
 }
 namespace Il2CppAssets.Scripts.Models.ServerEvents {
+    class BossDataModel { public BossType bossType; }
     enum LeaderboardScoringType { GameTime,LeastCash,LeastTiers }
     class StartRules { public int cash=650,lives=200,maxLives,round,endRound; }
     class TowerData {
@@ -81,9 +82,11 @@ namespace Il2CppAssets.Scripts.Unity.UI_New.Coop {
         public IntPtr Pointer=new(1);
         public CoopGameType currCoopGameType=CoopGameType.BossChallenge;
         public CoopLobbyData coopLobbyData;
+        public BossDataModel bossDataModel;
         public bool isPublic,isOldFashionedQuickMatch;
         public static implicit operator bool(CoopLobbyScreen s)=>s!=null;
         public void Open(){} public void SetupBossChallenge(){}
+        public void SetCoopGameType(CoopGameType type){}
         public void ShowChallengeRules(){} public void SetBossRankedMode(){}
     }
 }
@@ -103,6 +106,8 @@ namespace BossArchive {
         static void Check(bool ok,string message){ if(!ok)throw new Exception(message); }
 
         internal static void VerifyLobby(Event[] events){
+            VerifyBossSwap(events.Single(e=>e.id=="lych-2025-09-27"));
+            VerifySwapScope(events);
             int count=0;
             foreach(var entry in events)
             foreach(bool hard in new[]{false,true}){
@@ -177,6 +182,86 @@ namespace BossArchive {
                 count++;
             }
             Console.WriteLine($"Verified {count} co-op cases through setup, rules preview and launch, including Lych #53");
+        }
+
+        static void VerifyBossSwap(Event entry){
+            foreach(bool hard in new[]{false,true}){
+                var room=new CoopLobbyScreen{coopLobbyData=hard?null:new CoopLobbyData(),
+                    bossDataModel=new(){bossType=BossType.Lych}};
+                var data=InGameData.Editable=new InGameData{selectedMap=entry.map};
+                data.bossData.bossEliteMode=hard;
+                CoopSelection.Select(entry);
+                OpenLobby.Prefix(room,room.coopLobbyData);
+                // SetCoopGameType substitutes Bloonarius before the challenge and
+                // its boss-specific round set are generated.
+                data.bossData.bossBloon=BossType.Bloonarius;
+                Lobby.Prefix(room,out var prior);
+                try{
+                    var actual=data.bossData.bossBloon;
+                    Check(actual==BossType.Lych,"Lych #53 became "+actual+" before round generation");
+                    var d=data.dcModel=new DailyChallengeModel{map=entry.map};
+                    d.roundSets.Add(actual.ToString().ToLowerInvariant());
+                    bool elite=hard,ranked=false;
+                    var scoring=LeaderboardScoringType.GameTime;
+                    Setup.Prefix(actual,ref elite,ref ranked,d,ref scoring,out var state);
+                    Setup.Postfix(data,state);
+                }finally{Lobby.Finalizer(prior);}
+                LobbyPreview.Prefix(room);
+                LobbyLaunch.Prefix(new());
+                Check(data.dcModel.roundSets.SequenceEqual(new[]{"default","lych"}) &&
+                    data.bossData.bossBloon==BossType.Lych && data.dcModel.startRules.cash==3000 &&
+                    data.dcModel.startRules.lives==(hard?100:200) && data.dcModel.maxParagons==4 &&
+                    ArchiveRewards.Current?.Entry==entry && ArchiveRewards.Current.Elite==hard,
+                    "Lych rules or progress lost after lobby substitution");
+                ClearCoop();
+            }
+            Console.WriteLine("Verified Lych #53 round generation and rules after co-op substitution on both difficulties");
+        }
+
+        static void VerifySwapScope(Event[] events){
+            foreach(var type in Enum.GetValues<BossType>()){
+                var entry=events.First(e=>e.HasRules && Enum.Parse<BossType>(e.boss,true)==type);
+                var fallback=type==BossType.Bloonarius?BossType.Lych:BossType.Bloonarius;
+                var room=new CoopLobbyScreen{coopLobbyData=new(),bossDataModel=new(){bossType=type}};
+                var data=InGameData.Editable=new InGameData{selectedMap=entry.map};
+                void Expect(BossType expected,string stage){
+                    data.bossData.bossBloon=fallback;
+                    Lobby.Prefix(room,out var prior);
+                    Lobby.Finalizer(prior);
+                    Check(data.bossData.bossBloon==expected,"Unexpected boss during "+stage+" for "+type);
+                }
+                void Open(){
+                    CoopSelection.Select(entry);
+                    OpenLobby.Prefix(room,room.coopLobbyData);
+                    ChooseGameType.Prefix(room,CoopGameType.BossChallenge);
+                }
+                ClearCoop();
+                Expect(fallback,"ordinary game");
+                Open();
+                room.isPublic=true;
+                Expect(fallback,"public lobby");
+                room.isPublic=false;
+                room.coopLobbyData.quickMatch=true;
+                Open();
+                Expect(fallback,"quick play");
+                room.coopLobbyData.quickMatch=false;
+                Open();
+                room.currCoopGameType=CoopGameType.Standard;
+                Expect(fallback,"other game type");
+                room.currCoopGameType=CoopGameType.BossChallenge;
+                room.bossDataModel.bossType=fallback;
+                Expect(fallback,"different live event");
+                room.bossDataModel.bossType=type;
+                data.selectedMap="temporary-map";
+                Expect(fallback,"wrong map");
+                data.selectedMap=entry.map;
+                Expect(type,"late map");
+                Expect(fallback,"subsequent player choice");
+                ChooseGameType.Prefix(room,CoopGameType.BossChallenge);
+                Expect(type,"challenge rebuild");
+                ClearCoop();
+            }
+            Console.WriteLine("Verified live event substitutions and private lobby isolation for every boss");
         }
     }
 }

@@ -17,8 +17,10 @@ public sealed partial class ArchiveMod
     static readonly ArchiveCoopSelection CoopSelection=new();
     [ThreadStatic] static CoopLobbyScreen settingUpLobby;
     static CoopLobbyScreen archiveLobby;
+    static bool choosingChallenge;
     static void ClearCoop()
     {
+        choosingChallenge=false;
         archiveLobby=null;
         CoopSelection.Reset();
     }
@@ -48,8 +50,39 @@ public sealed partial class ArchiveMod
                 return;
             }
             archiveLobby=__instance;
+            choosingChallenge=true;
             MelonLogger.Msg($"[Boss Archive] Waiting for {CoopSelection.Selected.id} in boss lobby.");
         }
+    }
+    [HarmonyPatch(typeof(CoopLobbyScreen),nameof(CoopLobbyScreen.SetCoopGameType))]
+    static class ChooseGameType
+    {
+        internal static void Prefix(CoopLobbyScreen __instance,CoopGameType __0)
+        {
+            if(archiveLobby && __instance.Pointer==archiveLobby.Pointer)
+                choosingChallenge=__0==CoopGameType.BossChallenge;
+        }
+    }
+
+    // SetCoopGameType replaces a boss matching the live event with Bloonarius
+    // (or Lych for a live Bloonarius). Undo that specific substitution before
+    // GenerateBossChallengeDCM reads bossBloon to choose the round set.
+    static void RestoreArchiveBoss(CoopLobbyScreen screen)
+    {
+        if(!choosingChallenge || !archiveLobby || screen.Pointer!=archiveLobby.Pointer ||
+           screen.currCoopGameType!=CoopGameType.BossChallenge)return;
+        var data=InGameData.Editable;
+        var boss=data?.bossData;
+        if(boss==null || string.IsNullOrEmpty(data.selectedMap))return;
+        var live=screen.bossDataModel;
+        if(live==null)return;
+        var replacement=live.bossType==BossType.Bloonarius?BossType.Lych:BossType.Bloonarius;
+        if(boss.bossBloon!=replacement)return;
+        var entry=MatchLobby(screen,live.bossType,data.selectedMap);
+        if(entry==null)return;
+        choosingChallenge=false;
+        boss.bossBloon=live.bossType;
+        MelonLogger.Msg($"[Boss Archive] Restored {entry.id} on {data.selectedMap} after co-op selected {replacement}.");
     }
     [HarmonyPatch(typeof(CoopLobbyScreen),nameof(CoopLobbyScreen.SetupBossChallenge))]
     static class Lobby
@@ -58,6 +91,7 @@ public sealed partial class ArchiveMod
         {
             __state=settingUpLobby;
             settingUpLobby=__instance;
+            RestoreArchiveBoss(__instance);
         }
         internal static void Finalizer(CoopLobbyScreen __state)=>settingUpLobby=__state;
     }
@@ -143,6 +177,7 @@ public sealed partial class ArchiveMod
                 Ui!=null || couchCoop?Selected:null;
             var run=ArchiveResume.Resolve(entry,__1,__4.map,__2,Ranked.Value && !isCoop,Rewards.Value);
             if(run==null)return;
+            if(lobby)choosingChallenge=false;
             __2=run.Elite;
             if(run.Rules!=null)Apply(__4,run.Rules,lobby);
             __3=run.RankedMode!=null;
