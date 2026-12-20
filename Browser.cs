@@ -113,7 +113,7 @@ internal sealed class Browser
     public bool ReviewBeforePlay(){
         if(launching || ArchiveMod.Selected==null || !ArchiveMod.Matches(screen.challengeBossType,screen.selectedMapID))return false;
         preview=ArchiveMod.Selected;
-        category=preview.source=="Map only"?1:0;
+        category=preview.HasRules?0:1;
         year=0;boss=-1;
         scroll.Reset(0,0);
         elite=screen.IsEliteSelected;
@@ -230,11 +230,11 @@ internal sealed class Browser
 
         for(int i=0;i<2;i++){
             int k=i;
-            var count=available.Count(e=>(e.source=="Map only")== (k==1) && (k!=0 || !ArchiveMod.Ranked.Value || RankStore.Available(e)));
+            var count=available.Count(e=>e.HasRules==(k==0) && (k!=0 || !ArchiveMod.Ranked.Value || RankStore.Available(e)));
             ButtonAt(panel,k==category?S.YellowBtnLong:S.BlueBtnLong,
                 (k==0?"Bosses":"Map only")+" ("+count+")",()=>Tab(k),-665+k*268,FilterY,254,68);
         }
-        years=new[]{0}.Concat(all.Where(e=>(e.source=="Map only")== (category==1) &&
+        years=new[]{0}.Concat(all.Where(e=>e.HasRules==(category==0) &&
                 (!ArchiveMod.Ranked.Value || RankStore.Available(e)))
             .Select(e=>e.LocalStart.Year).Distinct().OrderByDescending(y=>y)).ToArray();
         Dropdown(MenuKind.Year,year==0?"All years":year.ToString(),202,year!=0);
@@ -401,8 +401,6 @@ internal sealed class Browser
         img.raycastTarget=false;
         return img;
     }
-    static string Source(Event e)=>e.source=="Open Data"?"Event rules":e.source=="Wiki"?"Recreated":"Map only";
-    static Color SourceColor(Event e)=>e.source=="Open Data"?Mint:e.source=="Wiki"?Gold:Coral;
     // Keep a small pool of rows and only rebind the ones entering the viewport.
     // The click handlers always read the current event for their slot.
     sealed class EventRow
@@ -468,7 +466,7 @@ internal sealed class Browser
             info.gameObject.SetActive(playable);
             unavailable.gameObject.SetActive(!playable);
             title.text=e.Title;mapName.text=e.MapName;dates.text=e.Dates;
-            source.text=Source(e);source.color=SourceColor(e);
+            source.text=e.RuleLabel;source.color=e.HasRules?Mint:Coral;
             owner.completions.TryGetValue(e.id,out var won);
             normal.gameObject.SetActive(won.Normal);
             elite.gameObject.SetActive(won.Elite);
@@ -537,7 +535,7 @@ internal sealed class Browser
             Label(box,"Unavailable on this version",0,0,741,80,40,Coral);return;
         }
         var data=GameData.Instance.bosses.GetBossData(type);
-        var r=elite?e.elite:e.normal;
+        var r=e.RulesFor(elite);
         void Mode(bool hard){
             elite=hard;notice=null;
             Bind(e,type);
@@ -561,7 +559,7 @@ internal sealed class Browser
             Label(head,r.lives.ToString(),10,-42,110,43,30,Color.white,true);
             Art(head,S.CoinIcon,107,-42,44,44);
             Label(head,r.startingCash.ToString("N0",CultureInfo.InvariantCulture),244,-42,204,43,30,Color.white,true);
-        }else Label(head,Source(e),128,-42,459,43,29,Coral,true);
+        }else Label(head,e.RuleLabel,128,-42,459,43,29,Coral,true);
         Art(head,S.ChallengeRulesBtn,485,15,118,118);
         Label(head,"Rules",485,-56,156,43,30,Color.white);
         Hit(head,"Challenge rules",485,0,166,166,()=>OpenRules(e,type));
@@ -686,7 +684,7 @@ internal sealed class Browser
         if(!Bind(e,type)){Render();return;}
         try{
             var dcm=screen.GenerateChallengeDCM();
-            var rules=elite?e.elite:e.normal;
+            var rules=e.RulesFor(elite);
             if(rules!=null)ArchiveMod.Apply(dcm,rules);
             if(ArchiveMod.Ranked.Value && RankStore.Get(e,elite)!=null)ArchiveMod.RankedRules(dcm);
             MenuManager.instance.OpenMenu("ChallengeRulesUI",dcm,false,true);

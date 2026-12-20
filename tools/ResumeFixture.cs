@@ -43,8 +43,8 @@ namespace Il2CppAssets.Scripts.Unity.UI_New.DailyChallenge {
     }
 }
 namespace BossArchive {
-    static class ArchiveMod { public static Event[] Events; }
-    static class ArchiveRewards { public static bool CollectionActive=true; }
+    public sealed partial class ArchiveMod { internal static Event[] Events; }
+    static partial class ArchiveRewards { public static bool CollectionActive=true; }
     static class RankStore {
         public static RankBoard Get(Event e,bool elite)=>e.source=="Open Data"?
             new RankBoard(e.id,elite,elite?e.es:e.ns,null):null;
@@ -120,50 +120,7 @@ namespace BossArchive {
             save.metaData[ArchiveRun.Key]="invalid";
             Require(!ArchiveResume.BeginLoad(screen),"Invalid marker");
             Console.WriteLine($"Verified {tested} resume cases, unmarked saves, slot isolation and manual recovery");
-            VerifyPrivateLobby(events);
-        }
-
-        static void VerifyPrivateLobby(Event[] events)
-        {
-            var selection=new ArchiveCoopSelection();
-            var screen=new IntPtr(1);
-            foreach(var entry in events.Where(e=>e.source=="Wiki" || e.source=="Open Data")){
-                var boss=Enum.Parse<BossType>(entry.boss,true);
-                foreach(bool elite in new[]{false,true}){
-                    selection.Select(entry);
-                    // The guest can get the challenge details after Open.
-                    Require(selection.BindLobby(screen,true,null,null)==null && selection.Selected==entry,
-                        "Incomplete lobby consumed the archive selection");
-                    string map=elite?entry.map.ToUpperInvariant():entry.map;
-                    Require(selection.BindLobby(screen,true,boss.ToString(),map)==entry,
-                        "Private lobby lost the selected event");
-                    Require(selection.Selected==null,"Browser selection escaped into lobby");
-                    Require(selection.ForSetup(screen,false)==null &&
-                        selection.ForSetup(new IntPtr(2),true)==null,"Rules leaked into another lobby");
-                    Require(ArchiveResume.Resolve(selection.ForSetup(screen,true),boss,"temporary-map",elite,false,true)==null,
-                        "Rules applied during incomplete lobby setup");
-                    for(int i=0;i<2;i++){
-                        var run=ArchiveResume.Resolve(selection.ForSetup(screen,true),boss,entry.map,elite,false,true);
-                        Require(run?.Entry==entry && run.Rules==(elite?entry.elite:entry.normal) && run.RankedMode==null,
-                            "Lost archive rules on lobby rebuild");
-                    }
-                    selection.Reset();
-                    Require(selection.ForSetup(screen,true)==null,"Closed lobby kept rules");
-                }
-                selection.Select(entry);
-                selection.BindLobby(screen,false,boss.ToString(),entry.map);
-                Require(selection.ForSetup(screen,true)==null,"Quick match used private event rules");
-                selection.Select(entry);
-                selection.BindLobby(screen,true,boss.ToString(),"unrelated-map");
-                Require(selection.ForSetup(screen,true)==null,"Attached to an unrelated lobby");
-            }
-            var lych=events.Single(e=>e.boss.Equals("lych",StringComparison.OrdinalIgnoreCase) && e.n==53);
-            selection.Select(lych);
-            var lychLobby=selection.BindLobby(screen,true,"Lych","#ouch");
-            var lychRun=ArchiveResume.Resolve(lychLobby,BossType.Lych,"#ouch",false,false,false);
-            Require(lychRun?.Rules.startingCash==3000 && lychRun.Rules.lives==200 && lychRun.Rules.maxParagons==4,
-                "Mounted the wrong Lych #53 rules");
-            Console.WriteLine("Verified private co-op rule selection for recreated and Open Data events");
+            ArchiveMod.VerifyLobby(events);
         }
     }
 }

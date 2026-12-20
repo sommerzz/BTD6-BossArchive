@@ -17,7 +17,7 @@ Restart the game and open **Events → Boss Challenge → Archive**. Look for th
 
 ## Play an archived event
 
-1. Open **Bosses** for events with archived or reconstructed rules. Choose **Map only** to play the original boss and map with standard rules.
+1. Open **Bosses** for all events with **Event rules**. Choose **Map only** to play the original boss and map with standard rules.
 2. Use **All years**, **All bosses** and **All progress** to narrow the list. Each dropdown checks one option. The counts next to the boss icons reflect the current tab, year and progress filter. Pick the first option to reset that filter or click outside to cancel. Scroll with the mouse wheel or trackpad, or use the arrows to move five rows at a time.
 3. Click an event row or its blue **i** button to open the event page. Select **Ranked** to filter for events with archived solo leaderboards.
 4. Choose **Normal** or **Elite** and review the five reward tiers. **Rules** shows the selected difficulty's restrictions and modifiers. The game's hero selector, Double Cash, and Fast Track controls stay in their usual positions when available.
@@ -72,7 +72,7 @@ An unreadable copy or a copy from a different player is left untouched. To use l
 
 ### Private co-op
 
-Everyone needs the same mod version. On each computer, open the same event and difficulty from **Archive** and use that event page's **Co-op** button to host or enter the private room code. Both **Event rules** and **Recreated** events use the selected rules in the lobby. Keep the map and boss unchanged.
+Everyone needs the same mod version. On each computer, open the same event and difficulty from **Archive** and use that event page's **Co-op** button to host or enter the private room code. Keep the map and boss unchanged. Each player loads the event locally. Check **Rules** in the lobby before starting. The mod reapplies the selected rules when the game loads in case the lobby rebuilt the challenge.
 
 The catalog has passed automated checks. Gameplay and private co-op still need in-game testing.
 
@@ -115,12 +115,11 @@ Use version 1.3.0 or later on both PCs to include placement claims in the [exper
 
 ## Which rules are included?
 
-Replays use the current game's balance, heroes, and boss mechanics. The **Bosses** tab lists events with archived rules first.
+Replays use the current game's balance, heroes, and boss mechanics. The **Bosses** tab lists all events with rules in date order, newest first.
 
 | Tab and label | Bundled events | What to expect |
 | --- | ---: | --- |
-| Bosses · **Event rules** | 19 | BTD6 Open Data provides separate event metadata for Normal and Elite. |
-| Bosses · **Recreated** | 232 | Bloons Wiki records cover tower limits, upgrade restrictions, economy, and modifiers where available. Some rules and custom rounds may differ. |
+| Bosses · **Event rules** | 251 | All events use the same Normal and Elite rule format. BTD6 Open Data provides 19 events and Bloons Wiki records supply 232. Some historical modifiers and custom rounds may differ. |
 | **Map only** | 35 | Play the original boss and map with standard Boss Challenge rules. Weekly modifiers are unavailable. |
 
 Dates and times use your local time zone. The list leaves scoring details to the Historical Ranked event page.
@@ -165,7 +164,7 @@ The build writes `bin/BossArchive.dll`. The default paths assume the Steam insta
 
 The offline checks read the embedded catalog and verify sorting, categories, tower caps, special rounds, and differences between Normal and Elite. The tests also check menu return behavior, reward tiers, and claim tracking. Pass `-Binary` with an absolute DLL path to check an installed copy.
 
-The offline suite simulates merging progress between two PCs. The separate profile test runs the save adapter against in-memory game objects to check map isolation, missing slots, rollback and recovery after replacing a save. The reward view test simulates solo and co-op menus, delayed popups, retries and the victory screen. The resume test uses the bundled catalog and simulated save slots to check both difficulties, ranked settings and manual recovery. Run the standalone tests in separate PowerShell sessions to isolate their game doubles. These tests do not contact the BTD6 cloud service.
+The offline suite simulates merging progress between two PCs. The separate profile test runs the save adapter against in-memory game objects to check map isolation, missing slots, rollback and recovery after replacing a save. The reward view test simulates solo and co-op menus, delayed popups, retries and the victory screen. The resume test checks both difficulties, ranked settings and manual recovery. It also runs the co-op setup, preview and launch hooks against simulated game objects for every bundled event. Each test replaces the challenge with defaults before preview and launch to check that event rules survive a lobby rebuild. Run the standalone tests in separate PowerShell sessions to isolate their game doubles. These tests do not contact the BTD6 cloud service.
 
 Run `.\tools\verify.ps1 -Online` to recover a missing event and exercise download, persistence and reload of its Normal and Elite solo boards in a temporary directory. The upstream data service can change.
 

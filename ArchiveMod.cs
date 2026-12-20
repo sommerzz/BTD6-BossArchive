@@ -1,16 +1,10 @@
 using System;
-using System.Linq;
 using System.Threading.Tasks;
 using HarmonyLib;
 using MelonLoader;
 using UnityEngine;
-using Il2CppAssets.Scripts.Data;
-using Il2CppAssets.Scripts.Data.Boss;
-using Il2CppAssets.Scripts.Models;
-using Il2CppAssets.Scripts.Models.ServerEvents;
 using Il2CppAssets.Scripts.Unity.UI_New.DailyChallenge;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame;
-using Il2CppAssets.Scripts.Unity.UI_New.Coop;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
 using Il2CppAssets.Scripts.Unity.UI_New;
 using Il2CppAssets.Scripts.Unity.Menu;
@@ -23,7 +17,7 @@ using ModInfo = BossArchive.ModHelperData;
 
 namespace BossArchive;
 
-public sealed class ArchiveMod : MelonMod
+public sealed partial class ArchiveMod : MelonMod
 {
     internal static Event Selected;
     internal static Event[] Events;
@@ -31,8 +25,6 @@ public sealed class ArchiveMod : MelonMod
     internal static Task<Event[]> Refresh;
     internal static string Status="Offline catalog";
     static bool couchCoop;
-    static readonly ArchiveCoopSelection CoopSelection=new();
-    static bool settingUpLobby;
     static long nextRefresh;
     static readonly ArchiveNavigation Navigation=new();
     static MelonPreferences_Entry<bool> autoUpdate;
@@ -106,7 +98,7 @@ public sealed class ArchiveMod : MelonMod
         if(manager.IsOnlyMainMenuOpen() && top.TryCast<Il2CppAssets.Scripts.Unity.UI_New.Main.MainMenu>()!=null){
             EndNavigation();
             ResetSelection();
-            CoopSelection.Reset();
+            ClearCoop();
             return;
         }
         if(Ui?.Opened!=true)return;
@@ -177,6 +169,7 @@ public sealed class ArchiveMod : MelonMod
             }
             if(state!=null){
                 Navigation.Clear();
+                ClearCoop();
                 Ui.Restore(state);
             }
             Ui.Tick();
@@ -220,7 +213,7 @@ public sealed class ArchiveMod : MelonMod
     [HarmonyPatch(typeof(MenuManager),nameof(MenuManager.GoToMainMenu))]
     static class Home
     {
-        static void Prefix(){EndNavigation();ResetSelection();CoopSelection.Reset();}
+        static void Prefix(){EndNavigation();ResetSelection();ClearCoop();}
     }
     [HarmonyPatch(typeof(BossEventScreen),nameof(BossEventScreen.LoadClicked))]
     static class LoadSave
@@ -229,7 +222,7 @@ public sealed class ArchiveMod : MelonMod
         {
             EndNavigation();
             ResetSelection();
-            CoopSelection.Reset();
+            ClearCoop();
             try{
                 if(ArchiveResume.BeginLoad(__instance))return true;
             }catch(Exception ex){
@@ -245,7 +238,7 @@ public sealed class ArchiveMod : MelonMod
     [HarmonyPatch(typeof(InGame),nameof(InGame.Awake))]
     static class Started
     {
-        static void Prefix(){EndNavigation();CoopSelection.Reset();}
+        static void Prefix(){EndNavigation();ClearCoop();}
     }
     [HarmonyPatch(typeof(LeaderboardPlayerPanel),nameof(LeaderboardPlayerPanel.Initialise))]
     static class LeaderboardFrames
@@ -272,13 +265,14 @@ public sealed class ArchiveMod : MelonMod
     static class Multiplayer
     {
         static void Prefix(BossEventScreen __instance){
-            var entry=ArchiveCoopSelection.Matches(Selected,__instance.challengeBossType.ToString(),__instance.selectedMapID)?Selected:null;
+            var entry=Event.Matches(Selected,__instance.challengeBossType.ToString(),__instance.selectedMapID)?Selected:null;
             PrepareCoop(entry);
         }
     }
     internal static void PrepareCoop(Event entry)
     {
         if(entry!=null && ReferenceEquals(CoopSelection.Selected,entry))return;
+        archiveLobby=null;
         CoopSelection.Select(entry);
         if(entry!=null)MelonLogger.Msg($"[Boss Archive] Selected for private co-op: {entry.id} {entry.map}.");
     }
@@ -312,181 +306,5 @@ public sealed class ArchiveMod : MelonMod
     static class QuickPlay
     {
         static bool Prefix(BossEventCoopScreen __instance)=>CoopSelection.Selected==null || __instance.bossChallengeData==null;
-    }
-    static Event BindPrivateLobby(CoopLobbyScreen screen,CoopLobbyData data)
-    {
-        bool privateChallenge=data!=null && !data.quickMatch && data.coopGameType==CoopGameType.BossChallenge;
-        var settings=data?.bossChallengeMenuData;
-        var pending=CoopSelection.Selected;
-        var entry=CoopSelection.BindLobby(screen.Pointer,privateChallenge,settings?.boss.ToString(),settings?.map);
-        if(entry!=null && pending!=null)MelonLogger.Msg($"[Boss Archive] Private lobby selected {entry.id}.");
-        return entry;
-    }
-    [HarmonyPatch(typeof(CoopLobbyScreen),nameof(CoopLobbyScreen.Open))]
-    static class OpenLobby
-    {
-        static void Prefix(CoopLobbyScreen __instance,Il2CppSystem.Object __0)
-        {
-            BindPrivateLobby(__instance,__0?.TryCast<CoopLobbyData>());
-        }
-    }
-    [HarmonyPatch(typeof(CoopLobbyScreen),nameof(CoopLobbyScreen.SetupBossChallenge))]
-    static class Lobby
-    {
-        static void Prefix(out bool __state)
-        {
-            __state=settingUpLobby;
-            settingUpLobby=true;
-        }
-        static void Postfix(CoopLobbyScreen __instance)
-        {
-            if(__instance.isPublic)return;
-            var entry=BindPrivateLobby(__instance,__instance.coopLobbyData);
-            var data=InGameData.Editable;
-            var boss=data?.bossData;
-            if(entry==null || data?.gameType!=GameType.BossChallenge || boss==null || data.dcModel==null)return;
-            if(!ArchiveCoopSelection.Matches(entry,boss.bossBloon.ToString(),data.selectedMap)){
-                MelonLogger.Msg($"[Boss Archive] Waiting for {entry.boss} on {entry.map}. Lobby has {boss.bossBloon} on {data.selectedMap}.");
-                return;
-            }
-            bool elite=boss.bossEliteMode;
-            var run=ArchiveResume.Resolve(entry,boss.bossBloon,entry.map,elite,false,Rewards.Value);
-            if(run==null)return;
-            if(run.Rules!=null){
-                Apply(data.dcModel,run.Rules,true);
-                data.selectedDifficulty=data.dcModel.difficulty;
-                data.selectedMode=data.dcModel.mode;
-            }
-            boss.bossRankedMode=false;
-            ArchiveRewards.Begin(run,boss.bossBloon,data.gameEventId,null);
-            var start=data.dcModel.startRules;
-            MelonLogger.Msg($"[Boss Archive] Applied private co-op rules for {entry.id}: map={data.selectedMap} elite={elite} cash={start.cash} lives={start.lives} paragons={data.dcModel.maxParagons}.");
-        }
-        static void Finalizer(bool __state)=>settingUpLobby=__state;
-    }
-    [HarmonyPatch(typeof(CoopLobbyScreen),nameof(CoopLobbyScreen.SetBossRankedMode))]
-    static class LobbyRuleFlags
-    {
-        static void Prefix(CoopLobbyScreen __instance,ref bool __0,out Rules __state)
-        {
-            __state=null;
-            var entry=CoopSelection.ForSetup(__instance.Pointer,!__instance.isPublic);
-            var data=InGameData.Editable;
-            var boss=data?.bossData;
-            if(data?.gameType!=GameType.BossChallenge || boss==null ||
-                !ArchiveCoopSelection.Matches(entry,boss.bossBloon.ToString(),data.selectedMap))return;
-            __state=boss.bossEliteMode?entry.elite:entry.normal;
-            if(__state!=null)__0=false;
-        }
-
-        static void Postfix(Rules __state)
-        {
-            if(__state==null)return;
-            // BTD6 clears these restrictions when it switches the lobby out of Ranked.
-            var dcm=InGameData.Editable?.dcModel;
-            if(dcm==null)return;
-            dcm.disablePowers=__state.disablePowers;
-            dcm.disableDoubleCash=__state.disableDoubleCash;
-        }
-    }
-    internal static bool Matches(BossType boss,string map) => Selected!=null && Selected.map==map &&
-        string.Equals(Selected.boss,boss.ToString(),StringComparison.OrdinalIgnoreCase);
-
-    // This is the local Boss Challenge path shared by solo and the lobby.
-    // Only apply archive rules to the local challenge model.
-    [HarmonyPatch(typeof(InGameData),nameof(InGameData.SetupBossChallenge))]
-    static class Setup
-    {
-        static void Prefix(BossType __1,ref bool __2,ref bool __3,DailyChallengeModel __4,ref LeaderboardScoringType __5,
-            out (ArchiveRun Run,bool Coop) __state)
-        {
-            ArchiveRewards.Reset();
-            __state=default;
-            if(__4==null)return;
-            if(settingUpLobby)return;
-            bool isCoop=couchCoop;
-            Event entry=Ui!=null || couchCoop?Selected:null;
-            var run=ArchiveResume.Resolve(entry,__1,__4.map,__2,Ranked.Value && !isCoop,Rewards.Value);
-            if(run==null)return;
-            __2=run.Elite;
-            if(run.Rules!=null)Apply(__4,run.Rules);
-            __3=run.RankedMode!=null;
-            if(__3){
-                __5=Enum.Parse<LeaderboardScoringType>(run.RankedMode);
-                RankedRules(__4);
-            }
-            __state=(run,isCoop);
-            MelonLogger.Msg($"[Boss Archive] {ArchiveResume.Action} {run.Entry.id} {__4.map} elite={__2} source={run.Entry.source} coop={isCoop} ranked={__3} cash={__4.startRules.cash} mode={__4.mode} difficulty={__4.difficulty} maxMonkeys={__4.maxTowers}");
-        }
-        static void Postfix(InGameData __instance,(ArchiveRun Run,bool Coop) __state)
-        {
-            var run=__state.Run;
-            if(run==null)return;
-            if(!__state.Coop)EndNavigation();
-            var b=__instance.bossData;
-            if(b!=null && run.Entry.map==__instance.selectedMap && run.Elite==b.bossEliteMode)
-                ArchiveRewards.Begin(run,b.bossBloon,__instance.gameEventId,
-                    !__state.Coop && b.bossRankedMode && run.RankedMode!=null?RankStore.Get(run.Entry,b.bossEliteMode):null);
-        }
-    }
-
-    internal static void RankedRules(DailyChallengeModel d)
-    {
-        d.disableDoubleCash=d.disableFastTrack=d.disableInstas=d.disablePowers=true;
-    }
-    internal static void Apply(DailyChallengeModel d,Rules r,bool lobbyRules=false)
-    {
-        d.difficulty=r.difficulty;
-        if(r.mode!="Standard")d.mode=r.mode;
-        else if(lobbyRules || d.mode=="Medium" || d.mode=="Easy" || d.mode=="Hard")d.mode=r.difficulty;
-        var start=d.startRules;
-        start.cash=r.startingCash; start.lives=r.lives; start.maxLives=r.maxLives;
-        start.round=r.startRound; start.endRound=r.endRound;
-        d.disableMK=r.disableMK; d.disableSelling=r.disableSelling;
-        d.disablePowers=r.disablePowers; d.disableInstas=r.disableInstas;
-        d.disableDoubleCash=r.disableDoubleCash; d.noContinues=r.noContinues;
-        d.maxTowers=r.GameMaxTowers; d.maxParagons=r.maxParagons;
-        d.removeableCostMultiplier=r.removeableCostMultiplier;
-        d.abilityCooldownReductionMultiplier=r.abilityCooldownReductionMultiplier;
-        var b=r._bloonModifiers;
-        d.bloonModifiers=new BloonModifiers {
-            speedMultiplier=b.speedMultiplier, moabSpeedMultiplier=b.moabSpeedMultiplier,
-            bossSpeedMultiplier=b.bossSpeedMultiplier, regrowRateMultiplier=b.regrowRateMultiplier,
-            allCamo=b.allCamo, allRegen=b.allRegen, allFortified=b.allFortified,
-            healthMultipliers=new BloonHealthMultipliers {bloons=b.healthMultipliers.bloons,
-                moabs=b.healthMultipliers.moabs,boss=b.healthMultipliers.boss}
-        };
-        ApplySpecialRounds(d,r);
-        var list=new Il2CppSystem.Collections.Generic.List<TowerData>();
-        foreach(var t in r._towers)
-            list.Add(new TowerData{tower=t.tower,isHero=t.isHero,max=t.max,restrictParagon=t.restrictParagon,
-                path1NumBlockedTiers=t.path1NumBlockedTiers,path2NumBlockedTiers=t.path2NumBlockedTiers,
-                path3NumBlockedTiers=t.path3NumBlockedTiers});
-        d.towers=list;
-        d.validatedTowerSet=false;
-        d.ValidateTowerSet();
-    }
-
-    static void ApplySpecialRounds(DailyChallengeModel d,Rules r)
-    {
-        // Keep the base rounds and replace only the boss overlays. Old event
-        // identifiers may no longer exist, so resolve the entire set first.
-        var sets=r.roundSets?.Where(x=>x!="default").ToArray();
-        if(sets==null || !sets.Any(x=>x is "chimpsboss" or "chimpsbloonarius"
-            or "alternateRound140" or "bossRounds" or "default1"))return;
-        var installed=GameData.Instance.mergeableRoundSets;
-        var rounds=new Il2CppSystem.Collections.Generic.List<string>();
-        if(d.roundSets?.Contains("default")==true)rounds.Add("default");
-        foreach(var id in sets){
-            var match=installed?.FirstOrDefault(s=>s && string.Equals(s.name,id,StringComparison.OrdinalIgnoreCase));
-            if(!match && id=="chimpsbloonarius")
-                match=installed?.FirstOrDefault(s=>s && s.name=="chimpsboss");
-            if(!match){
-                MelonLogger.Warning($"[Boss Archive] Round set {id} unavailable, keeping Boss Challenge rounds.");
-                return;
-            }
-            rounds.Add(match.name);
-        }
-        d.roundSets=rounds;
     }
 }

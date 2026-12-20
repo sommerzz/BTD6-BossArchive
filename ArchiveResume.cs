@@ -12,7 +12,7 @@ namespace BossArchive;
 // Keep a reference to the catalog entry, never deserialize game rules from a save.
 internal sealed record ArchiveRun(Event Entry,bool Elite,string RankedMode,bool Rewards,bool Collection)
 {
-    public Rules Rules=>Elite?Entry.elite:Entry.normal;
+    public Rules Rules=>Entry.RulesFor(Elite);
     public const string Key="sommerzz.BossArchive.run.v1";
     sealed record Marker(string Id,string Boss,string Map,bool Elite,string RankedMode,
         bool Rewards,bool Collection,bool HasRules);
@@ -80,7 +80,7 @@ internal static class ArchiveResume
     public static ArchiveRun Resolve(Event selected,BossType boss,string map,bool elite,bool ranked,bool rewards)
     {
         var entry=loading?.Entry??legacy??selected;
-        if(entry==null || entry.map!=map || !string.Equals(entry.boss,boss.ToString(),StringComparison.OrdinalIgnoreCase))
+        if(!Event.Matches(entry,boss.ToString(),map))
             return null;
         if(loading!=null)elite=loading.Elite;
         rewards &= loading?.Rewards??true;

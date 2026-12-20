@@ -9,9 +9,9 @@ internal sealed class BossFilter
     readonly Event[] matches;
     public BossFilter(Event[] available,int category,int year)
     {
-        matches=available.Where(e=>(e.source=="Map only")== (category==1) &&
+        matches=available.Where(e=>e.HasRules==(category==0) &&
             (year==0 || e.LocalStart.Year==year))
-            .OrderBy(e=>e.source=="Open Data"?0:1).ThenByDescending(e=>e.start).ToArray();
+            .OrderByDescending(e=>e.start).ToArray();
     }
     public Event[] Select(string name)=>string.IsNullOrEmpty(name)?matches:
         matches.Where(e=>string.Equals(name,e.boss,StringComparison.OrdinalIgnoreCase)).ToArray();

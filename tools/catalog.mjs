@@ -117,6 +117,18 @@ for(const [boss,n,map,start,end,tag] of older){
   rows.push({id:boss+'-'+start.slice(0,10)+(tag?'-'+tag:''),boss,n,map:mapId,start:Date.parse(start),end:Date.parse(end),
     dayOnly:!start.includes('T'),tag,ns:w?.scores[0],es:w?.scores[1]??w?.scores[0],source:normal&&elite?'Wiki':'Map only',normal,elite});
 }
+// Give both difficulties the same event metadata regardless of the source.
+for(const event of rows){
+  for(const rules of [event.normal,event.elite]){
+    if(!rules)continue;
+    rules.map??=event.map;
+    if(rules.map!==event.map)throw Error('Map mismatch for '+event.id);
+    rules.roundSets??=['default',event.boss];
+    if(!rules.roundSets.includes('default'))rules.roundSets.unshift('default');
+    for(const flag of ['disableDoubleCash','disableInstas','disablePowers','noContinues'])
+      rules[flag]??=false;
+  }
+}
 rows.sort((a,b)=>b.start-a.start);
 const out=fileURLToPath(new URL('../archive.json',import.meta.url));
 fs.writeFileSync(out,rows.map(x=>JSON.stringify(x,(k,v)=>k.endsWith('URL')||k==='creator'||k==='gameVersion'||k==='createdAt'||k==='plays'||k==='wins'||k==='losses'||k==='restarts'||k==='upvotes'||k.endsWith('Unique')||k==='_powers'||k==='leastCashUsed'||k==='leastTiersUsed'||k==='name'||(k.endsWith('BlockedTiers')&&!v)?undefined:v)).join(',\n').replace(/^/,'[')+']\n');

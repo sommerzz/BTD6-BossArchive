@@ -292,10 +292,12 @@ foreach($e in $events){
     $ids[$e.id]=$true
     $previous=$e.start
     if($e.source -eq 'Map only'){
-        if($e.normal -or $e.elite){throw "Unexpected rules $($e.id)"}
+        if($e.HasRules -or $e.RuleLabel -ne 'Map only' -or $e.normal -or $e.elite){throw "Unexpected rules $($e.id)"}
         continue
     }
+    if(!$e.HasRules -or $e.RuleLabel -ne 'Event rules'){throw "Unexpected event classification $($e.id)"}
     foreach($r in $e.normal,$e.elite){
+        if($r.map -cne $e.map -or $r.roundSets -notcontains 'default'){throw "Incomplete event metadata $($e.id)"}
         if(!$r.GetType().GetMethod("Valid").Invoke($r,$null) -or !$r._towers.Count -or $r._bloonModifiers.bossSpeedMultiplier -le 0){throw "Bad rules $($e.id)"}
         if($r.maxTowers -in 9999,-1){
             if($r.GameMaxTowers -ne -1){throw "Unexpected default on $($e.id)"}

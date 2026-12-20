@@ -20,6 +20,12 @@ internal sealed class Event
     public int? count;
     public bool dayOnly;
     public Rules normal,elite;
+    public bool HasRules=>normal!=null && elite!=null;
+    public string RuleLabel=>HasRules?"Event rules":"Map only";
+    public Rules RulesFor(bool hard)=>HasRules?(hard?elite:normal):null;
+    public static bool Matches(Event entry,string boss,string map)=>entry!=null && !string.IsNullOrEmpty(map) &&
+        string.Equals(entry.map,map,StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(entry.boss,boss,StringComparison.OrdinalIgnoreCase);
     public DateTime LocalStart => DateTimeOffset.FromUnixTimeMilliseconds(start).LocalDateTime;
     public string Title => char.ToUpperInvariant(boss[0])+boss.Substring(1)+(n>0?" #"+n:" · "+tag);
     public string MapName => map switch {

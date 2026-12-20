@@ -20,23 +20,18 @@ internal sealed class ArchiveCoopSelection
     public Event BindLobby(IntPtr screen,bool privateChallenge,string boss,string map)
     {
         if(!privateChallenge || screen==IntPtr.Zero)return null;
-        if(screen==lobby)return active;
-        if(!Matches(selected,boss,map))return null;
+        if(screen==lobby)return Event.Matches(active,boss,map)?active:null;
+        if(lobby!=IntPtr.Zero)return null;
+        if(!Event.Matches(selected,boss,map))return null;
         active=selected;
         selected=null;
         lobby=screen;
         return active;
     }
 
-    public Event ForSetup(IntPtr screen,bool privateChallenge)=>privateChallenge && screen==lobby?active:null;
-
     public void Reset()
     {
         selected=active=null;
         lobby=IntPtr.Zero;
     }
-
-    public static bool Matches(Event entry,string boss,string map)=>entry!=null &&
-        string.Equals(entry.map,map,StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(entry.boss,boss,StringComparison.OrdinalIgnoreCase);
 }
