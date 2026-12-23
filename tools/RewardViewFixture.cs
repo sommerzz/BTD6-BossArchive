@@ -9,6 +9,7 @@ using Il2CppAssets.Scripts.Unity.UI_New.InGame;
 using Il2CppAssets.Scripts.Unity.UI_New.InGame.BossBloons;
 using Il2CppAssets.Scripts.Unity.UI_New.GameOver;
 using Il2CppAssets.Scripts.Unity.UI_New.Popups;
+using Il2CppAssets.Scripts.Unity.UI_New.Store;
 
 namespace HarmonyLib {
     class HarmonyPatch:Attribute { public HarmonyPatch(Type type,string method){} }
@@ -28,6 +29,9 @@ namespace Il2CppAssets.Scripts.Unity.Menu {
         public static implicit operator bool(View obj)=>obj!=null;
         public T TryCast<T>() where T:class=>this as T;
         public bool activeSelf {get;private set;}
+        public bool activeInHierarchy=>activeSelf;
+        public int childCount {get;set;}
+        public View GetChild(int index)=>index>=0 && index<childCount?this:throw new ArgumentOutOfRangeException();
         public void SetActive(bool value)=>activeSelf=value;
         public View gameObject=>this;
     }
@@ -45,6 +49,17 @@ namespace Il2CppAssets.Scripts.Unity.Menu {
         }
     }
 }
+namespace Il2CppAssets.Scripts.Unity.UI_New.Store {
+    class LootPanel:View {
+        public View lootContainer=new();
+        public LootSet lootSet;
+        public void Bind(LootSet loot){
+            lootSet=loot;
+            lootContainer.childCount=loot?.Count??0;
+        }
+        public bool Visible=>activeSelf && lootContainer.activeSelf && lootContainer.childCount>0;
+    }
+}
 namespace Il2CppAssets.Scripts.Unity.UI_New.Popups {
     class PopupScreen:View {
         public static PopupScreen instance=new();
@@ -54,11 +69,10 @@ namespace Il2CppAssets.Scripts.Unity.UI_New.Popups {
 }
 namespace Il2CppAssets.Scripts.Unity.UI_New.InGame.BossBloons {
     class BossTierRewardScreen:View {
-        public record Panel(LootSet lootSet);
-        public Panel lootPanel;
+        public LootPanel lootPanel=new();
         public int Tier;
         public View playOnBtn=new();
-        public BossTierRewardScreen(LootSet loot,int tier){lootPanel=new(loot);Tier=tier;}
+        public BossTierRewardScreen(LootSet loot,int tier){lootPanel.Bind(loot);Tier=tier;playOnBtn.SetActive(true);}
         public BossTierRewardScreen titleTxt=>this;
         public string text=>"Tier";
         public void Open(){}
@@ -66,12 +80,22 @@ namespace Il2CppAssets.Scripts.Unity.UI_New.InGame.BossBloons {
 }
 namespace Il2CppAssets.Scripts.Unity.UI_New.GameOver {
     class BossVictoryScreen:View {
+        public int Pointer=1;
         public bool isEventMode {get;set;}
         public View[] lootObjects={new(),new()};
+        public View defeatedBossChallengeObj=new();
+        public View claimedRewardsObj=new();
+        public LootPanel lootPanel=new();
+        public BossVictoryScreen(){defeatedBossChallengeObj.SetActive(true);}
+        public void InitChallengeScores(bool ranked){}
         public BossVictoryScreen leaderboardScreen=>this;
         public LootSet Shown;
         public int Bindings;
-        public void SetLoot(LootSet loot){Shown=loot;Bindings++;}
+        public void SetLoot(LootSet loot){
+            Shown=loot;Bindings++;
+            claimedRewardsObj.SetActive(loot==null);
+            if(loot!=null)lootPanel.Bind(loot);
+        }
     }
 }
 namespace Il2CppAssets.Scripts.Unity.UI_New.InGame {
@@ -121,9 +145,19 @@ namespace BossArchive {
                 for(int tier=1;tier<=4;tier++){
                     game.Fail=tier==4;
                     TierRewardView.Tick();
+                    if(tier!=4){
+                        var popup=(BossTierRewardScreen)menus.Top;
+                        TierRewardView.OpenTier.Postfix(popup);
+                        popup.lootPanel.lootContainer.SetActive(false);
+                        if(tier==3){
+                            popup.lootPanel.lootContainer.childCount=0;
+                            TierRewardView.Tick();
+                            popup.lootPanel.lootContainer.childCount=loot.Count;
+                        }
+                    }
                     TierRewardView.Tick();
                     if(menus.Top is not BossTierRewardScreen screen || screen.Tier!=tier ||
-                       screen.lootPanel.lootSet!=loot)throw new Exception("Wrong native menu");
+                       screen.lootPanel.lootSet!=loot || !screen.lootPanel.Visible)throw new Exception("Wrong native menu");
                     menus.Top=null;
                 }
                 TierRewardView.Tick();
@@ -137,6 +171,40 @@ namespace BossArchive {
                 TierRewardView.Tick();
                 if(victory.Shown!=loot || victory.Bindings!=1 || !Array.TrueForAll(victory.lootObjects,o=>o.activeSelf))
                     throw new Exception("Wrong victory loot");
+                if(victory.defeatedBossChallengeObj.activeSelf || !victory.lootPanel.Visible || victory.claimedRewardsObj.activeSelf)
+                    throw new Exception("Challenge banner covers the tier 5 reward panel");
+                // A pooled victory view must never show last game's items on a replay.
+                victory.defeatedBossChallengeObj.SetActive(true);
+                TierRewardView.Show(game,5,null);
+                TierRewardView.OpenVictory.Postfix(victory);
+                TierRewardView.Tick();
+                if(victory.Bindings!=2 || !victory.claimedRewardsObj.activeSelf ||
+                   victory.lootPanel.Visible || victory.defeatedBossChallengeObj.activeSelf)
+                    throw new Exception("Replay showed a fresh or stale payout");
+                var live=new BossVictoryScreen{isEventMode=true};
+                menus.Top=live;
+                TierRewardView.Show(game,5,loot);
+                TierRewardView.OpenVictory.Postfix(live);
+                TierRewardView.Tick();
+                if(live.Bindings!=0 || !live.defeatedBossChallengeObj.activeSelf)
+                    throw new Exception("Modified official event");
+                var regular=new BossVictoryScreen();
+                menus.Top=regular;
+                TierRewardView.OpenVictory.Postfix(regular);
+                TierRewardView.Tick();
+                if(regular.Bindings!=0 || !regular.defeatedBossChallengeObj.activeSelf)
+                    throw new Exception("Modified an unrelated victory");
+                TierRewardView.Show(game,5,loot);
+                menus.IsTransitioning=true;
+                TierRewardView.OpenVictory.Postfix(regular);
+                if(regular.defeatedBossChallengeObj.activeSelf || !regular.lootPanel.Visible)
+                    throw new Exception("Challenge banner visible on first frame");
+                regular.defeatedBossChallengeObj.SetActive(true);
+                regular.lootPanel.lootContainer.SetActive(false);
+                menus.IsTransitioning=false;
+                TierRewardView.Tick();
+                if(regular.Bindings!=1 || regular.defeatedBossChallengeObj.activeSelf || !regular.lootPanel.Visible)
+                    throw new Exception("Transition lost victory layout or rebound rewards");
                 menus.Top=null;
                 TierRewardView.Show(game,2,loot);
                 InGame.instance=new InGame{Pointer=2};

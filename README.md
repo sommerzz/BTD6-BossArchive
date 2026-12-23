@@ -80,7 +80,7 @@ If your archive boss matches the live event, BTD6 may substitute Bloonarius or L
 
 **Rewards is off by default.** Turn it on before starting a new run to earn rewards as you defeat each boss tier. The setting is saved locally. Rewards can change your signed-in profile, so use a separate test profile if you want to keep your main profile unchanged.
 
-In solo and private co-op runs, newly earned rewards for tiers 1–4 use the game's boss reward screen with its localized title, item layout and **Play On** button. Previously claimed tiers 1–4 are skipped. Tier 5 uses the reward area of the boss victory screen. The mod saves each claim before displaying it. Closing a menu never grants a second reward.
+In solo and private co-op runs, newly earned rewards for tiers 1–4 use the game's boss reward screen with its localized title, item layout and **Play On** button. Previously claimed tiers 1–4 are skipped. With **Rewards** enabled, tier 5 shows the boss event reward panel in place of the Boss Challenge banner. Replays show the game's already-claimed message. The mod saves each claim before displaying it. Closing a menu never grants a second reward.
 
 The archive lacks a complete weekly reward history. It uses a [standard boss event reward schedule](https://bloons.fandom.com/wiki/Boss_Bloon#BTD6_(Boss_Bloon_Event)). MM stands for Monkey Money. Each Insta-Monkey is drawn at random from the indicated tier.
 
